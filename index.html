@@ -582,7 +582,7 @@ function renderResults(list) {
   const keys = Object.keys(groups).sort((a, b) => Math.max(...groups[b].map(x => x.t || 0)) - Math.max(...groups[a].map(x => x.t || 0)));
   const driveAll = list.filter(r => r.src === 'drive');
   const left = driveAll.filter(r => !gotDl(r.id)).length;
-  const bar = driveAll.length ? `<div class="dlall">${saveReady ? `<button class="btn primary" data-saveready>💾 Simpan ${saveReady.length} foto ke Galeri</button>` : `<button class="btn primary" data-dlall="*" ${left ? '' : 'disabled'}>⬇ Download semua (${left} belum)</button>`}
+  const bar = driveAll.length ? `<div class="dlall">${saveReady ? `<button class="btn primary" data-saveready>💾 Simpan ${saveReady.length} foto ke Galeri</button>` : `<button class="btn primary" data-dlall="*" data-max="10" ${left ? '' : 'disabled'}>⬇ Download ${Math.min(10, left)}</button><button class="btn" data-dlall="*" ${left ? '' : 'disabled'}>⬇ Download semua (${left} belum)</button>`}
     <span class="muted">${driveAll.length - left} sudah diunduh di HP ini</span>${driveAll.length - left ? '<button class="btn" data-dlreset>Reset tanda</button>' : ''}</div>` : '';
   $('main').innerHTML = bar + keys.map(k => {
     const g = groups[k]; const fUrl = g[0].folderUrl;
@@ -695,8 +695,14 @@ async function fetchPoster(r) {
   return new File([blob], `${r.code}.${ext}`, { type: blob.type || 'image/png' });
 }
 const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type:'image/png' })], 'a.png', { type:'image/png' })] })); } catch (e) { return false; } };
+let dlBusy = false; // jangan auto-refresh saat sedang menyiapkan download
 async function downloadMany(items) {
   if (!items.length) { toast('Semua sudah pernah diunduh ✓'); return; }
+  if (dlBusy) { toast('Masih menyiapkan download, tunggu sebentar'); return; }
+  dlBusy = true;
+  try { await downloadManyRun(items); } finally { dlBusy = false; }
+}
+async function downloadManyRun(items) {
   const files = [];
   for (let i = 0; i < items.length; i++) {
     toast(`Menyiapkan ${i + 1}/${items.length}…`, 60000);
@@ -721,7 +727,8 @@ async function onResultsClick(e) {
   if (da) {
     const q = $('q').value.trim().toUpperCase();
     const all = driveFiles.filter(r => (!q || r.code.includes(q)) && (da.dataset.dlall === '*' || r.folder === da.dataset.dlall));
-    await downloadMany(all.filter(r => !gotDl(r.id))); return true;
+    const todo = all.filter(r => !gotDl(r.id));
+    await downloadMany(da.dataset.max ? todo.slice(0, +da.dataset.max) : todo); return true;
   }
   const one = e.target.closest('[data-dlone]');
   if (one) {
@@ -954,7 +961,7 @@ $('saveSettings').onclick = () => {
   $('settings').close(); toast('Tersimpan'); loadAll();
 };
 loadAll();
-setInterval(loadAll, 300000);
+setInterval(() => { if (!dlBusy && !saveReady) loadAll(); }, 300000);
 </script>
 </body>
 </html>
