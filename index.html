@@ -784,6 +784,8 @@ function renderAuto() {
     <div class="aprow" title="Setelah HP 1 selesai posting, bot menunggu waktu acak di antara 2 angka ini sebelum HP berikutnya posting">Jeda acak antar HP: <input type="number" id="apLo" value="${esc(A.delay[0])}" min="0" style="width:56px"> sampai <input type="number" id="apHi" value="${esc(A.delay[1])}" min="0" style="width:56px"> menit
       <label><input type="checkbox" id="apSpin" ${A.spin ? 'checked' : ''}> acak urutan hashtag</label>
       <label class="${A.dryRun ? 'warnlbl' : ''}"><input type="checkbox" id="apDry" ${A.dryRun ? 'checked' : ''}> Dry run (tidak menekan Post)</label></div>
+    <div class="aprow" style="align-items:flex-start"><span style="min-width:120px">Caption default<br><span class="muted" style="font-size:11.5px">dipakai HP yang captionnya kosong</span></span>
+      <textarea id="apCapDef" style="flex:1;min-height:70px">${esc(A.capV || capVideo())}</textarea></div>
     <div class="muted" style="font-size:12px;margin:2px 0 10px">Centang HP yang ikut otomatis. Klik nama HP untuk detail: caption, region, template slide, dan daftar posting (tambah/hapus video atau foto slide). Video ke-1, 2, 3 di folder bahan dipakai berurutan untuk posting video ke-1, 2, 3.</div>
     ${ap.devices.map((d, i) => { const pl = planOf(d.pad), open = apOpen[d.pad]; let vn = 0; return `<div class="dev ${open ? 'open' : ''}">
       <div class="devhead">
@@ -879,7 +881,7 @@ async function onAutoClick(e) {
   const sa = e.target.closest('[data-slotadd]'); if (sa) { const d = ap.devices[+sa.dataset.slotadd]; apSlots(d).push({ time: sa.dataset.type === 'slide' ? '19:00' : '20:00', type: sa.dataset.type, on:true }); apDirty = true; render(); toast('Atur jamnya lalu 💾 Simpan semua', 3000); return true; }
   const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); apDirty = true; render(); return true; }
   if (e.target.closest('#apSaveAll')) {
-    const auto = { on:$('apOn').checked, delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked };
+    const auto = { on:$('apOn').checked, delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked, capV:$('apCapDef').value };
     if (auto.on && !auto.dryRun && !confirm('Jadwal otomatis akan POSTING SUNGGUHAN setiap hari. Lanjut?')) return true;
     ap.devices.forEach(apSlots);
     Promise.all([apCall({ action:'vs_devices_set', devices:ap.devices }), apCall({ action:'vs_auto_set', auto })]).then(() => { apDirty = false; toast('✓ Tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000));

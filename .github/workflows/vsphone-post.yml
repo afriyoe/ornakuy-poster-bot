@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       job_id:
-        description: "ID job dari dashboard"
-        required: true
+        description: "ID job dari dashboard (kosong = kerjakan semua job yang antre)"
+        required: false
       pad:
         description: "(opsional) hanya HP ini — dipakai tombol Lanjutkan upload"
         required: false

@@ -16,7 +16,7 @@ function vsDay_(d) { return Utilities.formatDate(d, TZ, 'yyyyMMdd'); }
 function vsHM_(d) { return Utilities.formatDate(d, TZ, 'HH:mm'); }
 
 function vsDispatch_(jobId, pad) {
-  const inputs = { job_id: String(jobId) };
+  const inputs = { job_id: String(jobId || '') };
   if (pad) inputs.pad = String(pad);
   const r = UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + '/actions/workflows/' + VS_WORKFLOW + '/dispatches', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -122,6 +122,45 @@ function vsAutoJobs_() {
   return made;
 }
 
+/** Kumpulkan pekerjaan yang sudah waktunya → job berstatus 'queued'. Kembalikan id job queued. */
+function vsCollect_() {
+  vsAutoJobs_();
+  const ids = [];
+  vsJobs_().forEach(function (j) {
+    let ch = false;
+    if (j.status === 'scheduled' && j.when <= Date.now()) { j.status = 'queued'; ch = true; }
+    if (j.status === 'menunggu' && !j.cancel) { // HP tadi sedang dipakai → cek ulang tiap ~15 menit selama 1 jam
+      (j.pads || []).forEach(function (p) {
+        const it = j.items[p] || {};
+        if (it.status === 'hp_dipakai' && it.busySince && Date.now() - it.busySince < 60 * 60000 && Date.now() - (it.t || 0) > 14 * 60000) {
+          it.status = 'pending'; it.reason = 'cek ulang otomatis'; j.status = 'queued'; ch = true;
+        }
+      });
+    }
+    if (ch) vsPut_(j);
+    if (j.status === 'queued') ids.push(j.id);
+  });
+  return ids;
+}
+
+/** Dipanggil trigger waktu Apps Script tiap 5 menit (lebih tepat dari cron GitHub). */
+function vsTick() {
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return;
+  try {
+    if (!vsAuto_().on && !vsJobs_().some(function (j) { return j.status === 'scheduled' || j.status === 'menunggu' || j.status === 'queued'; })) return;
+    const ids = vsCollect_();
+    const last = Number(vsProps_().getProperty('vs_last_dispatch') || 0);
+    if (ids.length && Date.now() - last > 4 * 60000) { vsDispatch_('', ''); vsProps_().setProperty('vs_last_dispatch', String(Date.now())); }
+  } finally { lock.releaseLock(); }
+}
+
+/** Jalankan SEKALI dari editor (pilih fungsi vsInstallTick → Jalankan → izinkan). */
+function vsInstallTick() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'vsTick') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('vsTick').timeBased().everyMinutes(5).create();
+  Logger.log('Trigger vsTick tiap 5 menit terpasang');
+}
+
 function vsAction_(body) {
   const a = body.action;
   if (a === 'vs_state') { // semua data untuk tab Auto Post dalam 1 panggilan
@@ -167,18 +206,8 @@ function vsAction_(body) {
       if (body.pad) j.items[body.pad] = Object.assign(j.items[body.pad] || {}, body.item || {}, { t: Date.now() });
       vsPut_(j); return { ok: true, job: j };
     }
-    if (a === 'vs_due') { // cron worker: job otomatis + jadwal manual + HP yang tadi sedang dipakai (cek ulang ≤ 60 menit)
-      const out = vsAutoJobs_();
-      vsJobs_().forEach(function (j) {
-        if (j.status === 'scheduled' && j.when <= Date.now()) { j.status = 'queued'; vsPut_(j); out.push({ id: j.id }); }
-        else if (j.status === 'menunggu' && !j.cancel) {
-          (j.pads || []).forEach(function (p) {
-            const it = j.items[p] || {};
-            if (it.status === 'hp_dipakai' && it.busySince && Date.now() - it.busySince < 60 * 60000) out.push({ id: j.id, pad: p });
-          });
-        }
-      });
-      return { ok: true, jobs: out };
+    if (a === 'vs_due') { // worker: semua job queued (jadwal otomatis, manual terjadwal, cek ulang HP dipakai)
+      return { ok: true, jobs: vsCollect_().map(function (id) { return { id: id }; }) };
     }
   } finally { lock.releaseLock(); }
   if (a === 'vs_shot') {
