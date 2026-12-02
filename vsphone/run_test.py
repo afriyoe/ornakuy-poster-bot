@@ -1,5 +1,6 @@
 """Tes posting 1 HP (default DRY RUN). Screenshot + dump layar disimpan di folder out/."""
 import os
+import signal
 import sys
 import traceback
 
@@ -23,6 +24,10 @@ if not url:  # pakai video terbaru dari Drive (folder Konten Roblox)
     url = host.put("/tmp/video.mp4", f"orna_{v['id'][:8]}{ext}")
     print("Video siap dikirim ke HP")
 
+def _timeout(*_):
+    raise TimeoutError("lebih dari 15 menit, dihentikan")
+signal.signal(signal.SIGALRM, _timeout)
+signal.alarm(15 * 60)
 p = TikTokPoster(VSPhone(), pad, "out")
 print(f"HP {pad} · layar {p.w}x{p.h} · {'DRY RUN' if dry else 'POSTING SUNGGUHAN'}")
 try:

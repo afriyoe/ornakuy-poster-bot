@@ -24,7 +24,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +45,7 @@ jobs:
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python vsphone/run_test.py
+        run: python -u vsphone/run_test.py
       - name: Simpan screenshot (dihapus otomatis setelah 1 hari)
         if: always()
         uses: actions/upload-artifact@v4

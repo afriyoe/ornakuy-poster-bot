@@ -95,7 +95,7 @@ class TikTokPoster:
         except Exception as e:
             self.log(f"   (screenshot {name} gagal: {e})")
 
-    def dump(self, tries=3):
+    def dump(self, tries=4):
         for i in range(tries):
             out = self.sh(DUMP_CMD)
             self.log(f"   (dump {len(out)} karakter, {out.count(chr(10))} baris)")
@@ -217,6 +217,11 @@ class TikTokPoster:
                 if not self.dismiss_popups(nodes):
                     break
                 nodes = self.dump()
+            if not nodes:
+                self.log("   layar tidak terbaca (video sedang diputar), anggap sudah di editor")
+                self.shot("editor")
+                self.editor_blind = True
+                return
             if self.find(nodes, T_NEXT, exact=True):
                 self.log("   masuk editor lewat Bagikan ✓")
                 self.shot("editor")
@@ -272,7 +277,14 @@ class TikTokPoster:
         try:
             self.open_editor(path)
             self.log("4. Berikutnya…")
-            self.wait_and_tap(T_NEXT, "berikutnya_1")
+            if getattr(self, "editor_blind", False):
+                try:
+                    self.wait_and_tap(T_NEXT, "berikutnya_1", timeout=12)
+                except StepError:
+                    self.log("   tap tombol Next di kanan bawah (posisi)")
+                    self.tap(self.w * 0.86, self.h * 0.95)
+            else:
+                self.wait_and_tap(T_NEXT, "berikutnya_1")
             time.sleep(4)
             nodes = self.dump()
             # Kadang ada 2x "Berikutnya" (editor → efek/teks) sebelum halaman posting
