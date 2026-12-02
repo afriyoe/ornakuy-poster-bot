@@ -57,6 +57,38 @@ def send_shots(job_id, pad, files):
     return ids
 
 
+def notify(job, pad, status, reason="", files=(), label=""):
+    """Kirim hasil ke Discord (secret DISCORD_WEBHOOK_VSPHONE) + screenshot bukti."""
+    url = os.environ.get("DISCORD_WEBHOOK_VSPHONE", "")
+    if not url:
+        return
+    import json
+    import requests
+    color = {"sukses": 0x3ECF8E, "gagal": 0xFF5C5C, "hp_dipakai": 0xF5B04C}.get(status, 0x7AA7FF)
+    icon = {"sukses": "✅", "gagal": "❌", "hp_dipakai": "⚠️"}.get(status, "ℹ️")
+    kind = "🖼 Foto slide" if job.get("type") == "slide" else "🎬 Video"
+    it = (job.get("items") or {}).get(pad) or {}
+    v = it.get("video") or job.get("video") or {}
+    title = f"{icon} {label or pad} · {kind}" + (f" · jadwal {job['slot']}" if job.get("slot") else " · manual")
+    desc = {"sukses": "Berhasil diposting" if not job.get("dryRun") else "Dry run OK (berhenti sebelum Post, tidak diposting)",
+            "gagal": "Gagal", "hp_dipakai": "HP sedang dibuka — tutup dulu, lalu klik ▶ Lanjutkan di dashboard"}.get(status, status)
+    fields = []
+    if v.get("name"):
+        fields.append({"name": "Video", "value": f"{v.get('name')} ({v.get('folder', '')})"[:1000], "inline": False})
+    if reason and status != "sukses":
+        fields.append({"name": "Alasan", "value": reason[:1000], "inline": False})
+    emb = {"title": title[:250], "description": desc, "color": color, "fields": fields,
+           "footer": {"text": f"ORNA KUY Auto Post · job {job.get('id')}"}}
+    files = [f for f in files if os.path.exists(f)][-3:]
+    if files:
+        emb["image"] = {"url": f"attachment://{os.path.basename(files[-1])}"}
+    try:
+        mp = {f"files[{i}]": (os.path.basename(f), open(f, "rb"), "image/jpeg") for i, f in enumerate(files)}
+        requests.post(url, data={"payload_json": json.dumps({"username": "ORNA KUY Auto Post", "embeds": [emb]})}, files=mp or None, timeout=60)
+    except Exception as e:
+        print("   (gagal kirim ke Discord:", e, ")")
+
+
 class Media:
     """Unduh file Drive sekali, taruh sementara di GitHub Release → URL publik untuk VSPhone."""
 
@@ -98,6 +130,10 @@ def run_job(job_id, only_pad=None, media=None):
     kind = job.get("type", "video")
     pads = [only_pad] if only_pad else job["pads"]
     print(f"Job {job_id} ({kind}{' · ' + job['slot'] if job.get('slot') else ''}) → {len(pads)} HP · {'DRY RUN' if job.get('dryRun') else 'POSTING'}")
+    try:
+        labels = {d["pad"]: (d.get("label") or d["pad"]) + (" " + d["name"] if d.get("name") else "") for d in drive({"action": "vs_state"}).get("devices", [])}
+    except Exception:
+        labels = {}
     vs = VSPhone()
     lo, hi = (job.get("delay") or [3, 15])[:2]
     done_one = False
@@ -135,12 +171,15 @@ def run_job(job_id, only_pad=None, media=None):
                     update(job_id, pad, status="sukses", shots=send_shots(job_id, pad, p.shots),
                            reason="dry run: berhenti sebelum Post" if res == "dry_run_ok" else "")
                     print(f"✓ {pad}: {res}")
+                    notify(job, pad, "sukses", files=p.shots, label=labels.get(pad, ""))
                     done_one = True
                     break
                 except HpDipakai as e:
                     print(f"⚠ {pad}: {e}")
                     update(job_id, pad, status="hp_dipakai", reason=str(e),
                            busySince=it.get("busySince") or int(time.time() * 1000))
+                    if not it.get("busySince"):  # kabari sekali saja
+                        notify(job, pad, "hp_dipakai", str(e), label=labels.get(pad, ""))
                     break
                 except Exception as e:
                     err = str(e)[:200]
@@ -148,6 +187,7 @@ def run_job(job_id, only_pad=None, media=None):
                     print(f"✗ {pad} percobaan {attempt + 1}: {err}")
                     if attempt == MAX_RETRY:
                         update(job_id, pad, status="gagal", reason=err, shots=send_shots(job_id, pad, sorted(glob.glob(f"{out}/*.jpg"))))
+                        notify(job, pad, "gagal", err, files=sorted(glob.glob(f"{out}/*.jpg")), label=labels.get(pad, ""))
                         done_one = True
                     else:
                         time.sleep(20)
