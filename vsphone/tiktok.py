@@ -37,6 +37,10 @@ class StepError(Exception):
     pass
 
 
+class HpDipakai(Exception):
+    """HP sedang dibuka/disentuh orang → jangan diganggu, minta ditutup dulu."""
+
+
 class Node:
     __slots__ = ("text", "rid", "cls", "desc", "clickable", "x1", "y1", "x2", "y2")
 
@@ -225,8 +229,20 @@ class TikTokPoster:
             self.log(f"   TikTok belum terbuka (coba {i + 1}): {self.focus().strip()[:120]}")
         raise StepError("TikTok tidak mau terbuka")
 
-    def media_id(self, path):
-        out = self.sh(f"content query --uri content://media/external/video/media --projection _id:_data --where \"_data LIKE '%{path.split('/')[-1]}'\"")
+    def check_idle(self, minutes=3):
+        out = self.sh("cat /proc/uptime; dumpsys power | grep -m1 mLastUserActivityTime")
+        try:
+            up = float(out.split()[0]) * 1000
+            m = re.search(r"mLastUserActivityTime=(\d+)", out)
+            idle = up - int(m.group(1)) if m else None
+        except Exception:
+            idle = None
+        self.log(f"   HP terakhir disentuh: {'?' if idle is None else f'{idle / 1000:.0f} detik lalu'}")
+        if idle is not None and 0 <= idle < minutes * 60000:
+            raise HpDipakai(f"HP sedang dibuka (disentuh {idle / 1000:.0f} detik lalu). Tutup dulu tampilan HP ini di VSPhone, lalu klik Lanjutkan upload.")
+
+    def media_id(self, path, kind="video"):
+        out = self.sh(f"content query --uri content://media/external/{kind}/media --projection _id:_data --where \"_data LIKE '%{path.split('/')[-1]}'\"")
         self.log(f"   media: {out.strip()[:120] or '(kosong)'}")
         m = re.search(r"_id=(\d+)", out)
         return m.group(1) if m else None
@@ -236,11 +252,17 @@ class TikTokPoster:
         self.on_status("posting")
         self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; input keyevent 3")
         time.sleep(2)
-        mid = self.media_id(path)
-        if mid:
-            uri = f"content://media/external/video/media/{mid}"
-            out = self.sh(f"am start -W -a android.intent.action.SEND -t video/* --eu android.intent.extra.STREAM '{uri}' "
-                          f"--grant-read-uri-permission -p {PKG} 2>&1 | head -5")
+        paths = path if isinstance(path, list) else [path]
+        kind = "images" if paths[0].lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else "video"
+        mids = [self.media_id(x, kind) for x in paths]
+        if all(mids):
+            uris = [f"content://media/external/{kind}/media/{m}" for m in mids]
+            mime = "image/*" if kind == "images" else "video/*"
+            if len(uris) == 1:
+                extra = f"-a android.intent.action.SEND --eu android.intent.extra.STREAM '{uris[0]}'"
+            else:
+                extra = f"-a android.intent.action.SEND_MULTIPLE --eual android.intent.extra.STREAM '{','.join(uris)}'"
+            out = self.sh(f"am start -W {extra} -t '{mime}' --grant-read-uri-permission -p {PKG} 2>&1 | head -5")
             self.log(f"   share: {' '.join(out.split())[:160]}")
             time.sleep(10)
             if not self.tiktok_on_top():
@@ -248,9 +270,9 @@ class TikTokPoster:
             nodes = self.dump()
             for _ in range(5):
                 share = self.find(nodes, ["Share on TikTok", "Bagikan ke TikTok"])
-                vbtn = self.find(nodes, ["Video"], exact=True)
-                if share and vbtn:  # lembar "Share on TikTok" → pilih Video (bukan Message)
-                    self.log("   pilih: Share on TikTok → Video")
+                vbtn = self.find(nodes, ["Video", "Photo", "Photos", "Foto", "Post", "Posting"], exact=True)
+                if share and vbtn:  # lembar "Share on TikTok" → pilih Video/Photo (bukan Message)
+                    self.log(f"   pilih: Share on TikTok → {vbtn.label()}")
                     self.tap_node(vbtn)
                     time.sleep(8)
                 elif not self.dismiss_popups(nodes):
@@ -270,6 +292,8 @@ class TikTokPoster:
             self.shot("setelah_share")
             self.sh(f"am force-stop {PKG}")
             time.sleep(2)
+        if len(paths) > 1:
+            raise StepError("Share foto slide ke TikTok tidak berhasil")
         # Cadangan: buka TikTok → + → Unggah → pilih video terbaru
         self.launch_tiktok()
         try:
@@ -323,6 +347,18 @@ class TikTokPoster:
                 raise StepError("Tidak ada video di HP dan tidak ada video_url")
             file_name = file_name or f"orna_{int(time.time())}.mp4"
             path = self.upload_video(video_url, file_name)
+        return self._publish(path, caption, dry_run, keep=reuse)
+
+    def post_slides(self, urls, caption, dry_run=True, tag="s"):
+        """Foto slide: 9 foto acak + 1 template → DCIM → share ke TikTok sebagai postingan foto."""
+        paths = []
+        for i, u in enumerate(urls):
+            ext = ".png" if u.lower().endswith(".png") else ".jpg"
+            self.log(f"   foto {i + 1}/{len(urls)}")
+            paths.append(self.upload_video(u, f"orna_s{tag}_{i:02d}{ext}"))
+        return self._publish(paths, caption, dry_run, keep=False)
+
+    def _publish(self, path, caption, dry_run, keep=False):
         posted = False
         try:
             self.open_editor(path)
@@ -373,7 +409,8 @@ class TikTokPoster:
             try:
                 if not posted:
                     self.sh(f"am force-stop {PKG}")
-                if not (posted or reuse or dry_run):
-                    self.sh(f"rm -f '{path}'; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
+                if not (posted or keep or dry_run):
+                    for x in (path if isinstance(path, list) else [path]):
+                        self.sh(f"rm -f '{x}'; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{x}' >/dev/null")
             except Exception:
                 pass
