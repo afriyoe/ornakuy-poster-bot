@@ -194,37 +194,44 @@ class TikTokPoster:
         raise StepError(f"Tombol '{words[0]}' tidak ditemukan ({name})")
 
     # ---------- langkah ----------
-    def upload_video(self, url, file_name):
+    def find_file(self, name):
+        """Cari file di DCIM berdasarkan nama dasar (VSPhone bisa mengganti ekstensi / menambah (1))."""
+        base = os.path.splitext(name)[0]
+        out = self.sh(f"cd {DCIM} 2>/dev/null && ls -l | grep -F '{base}'")
+        best = None
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) < 6 or not parts[4].isdigit() or int(parts[4]) <= 0:
+                continue
+            fn = line[line.index(base):].strip()
+            if "(" not in fn:
+                return DCIM + fn
+            best = best or DCIM + fn
+        return best
+
+    def upload_video(self, url, file_name, quiet=False):
         url = drive_direct(url)
-        self.log("1. Upload video ke HP…")
-        # bersihkan video lama dari bot (>1 hari) supaya memori HP tidak penuh
-        self.sh(f"rm -f '{DCIM}{file_name}'; find {DCIM} -name 'orna_*' -mtime +1 -delete 2>/dev/null")
-        d = self.vs.upload_url([self.pad], url, file_name, "/DCIM/Camera/")
-        task = d[0] if isinstance(d, list) and d else (d or {})
-        tid = task.get("taskId")
-        if tid:
-            try:
-                self.vs.wait_task(tid, "file", timeout=600, every=5)
-            except VSPhoneError as e:
-                if e.code != "timeout":
-                    raise
-        # pastikan file ada (cari kalau tersimpan di folder lain)
-        path = None
-        for _ in range(60):
-            out = self.sh(f"ls -l '{DCIM}{file_name}' 2>/dev/null || find /sdcard -name '{file_name}' 2>/dev/null | head -1")
-            if file_name in out:
-                path = DCIM + file_name if out.startswith("-") else out.strip().splitlines()[0]
-                break
+        if not quiet:
+            self.log("1. Upload ke HP…")
+        # bersihkan file lama bot (>1 hari) & duplikat "(1)" supaya memori HP tidak penuh
+        self.sh(f"find {DCIM} -name 'orna_*' -mtime +1 -delete 2>/dev/null; rm -f {DCIM}orna_*'('*')'* 2>/dev/null")
+        self.vs.upload_url([self.pad], url, file_name, "/DCIM/Camera/")
+        path, last = None, -1
+        for _ in range(150):  # ≤ 12,5 menit; tunggu file muncul & ukurannya stabil
             time.sleep(5)
+            f = self.find_file(file_name)
+            if f:
+                size = self.sh(f"stat -c %s '{f}' 2>/dev/null").strip()
+                if size and size == last:
+                    path = f
+                    break
+                last = size
         if not path:
-            raise StepError("File tidak ditemukan di HP setelah upload")
-        if not path.startswith(DCIM):
-            self.sh(f"mkdir -p {DCIM}; mv '{path}' '{DCIM}{file_name}'")
-            path = DCIM + file_name
-        self.log(f"   file: {path}")
-        self.log("2. Media scan…")
+            raise StepError(f"File {file_name} tidak masuk ke HP")
+        if not quiet:
+            self.log(f"   file: {path}")
         self.sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
-        time.sleep(4)
+        time.sleep(2)
         return path
 
     def focus(self):
@@ -369,9 +376,10 @@ class TikTokPoster:
 
     def ensure_file(self, name, url_fn):
         """Pakai file yang sudah disiapkan (download jam 03:00) kalau ada; kalau belum, upload sekarang."""
-        if self.has_file(name):
-            self.log(f"   sudah ada di HP: {name}")
-            return DCIM + name
+        f = self.find_file(name)
+        if f:
+            self.log(f"   sudah ada di HP: {f.split('/')[-1]}")
+            return f
         return self.upload_video(url_fn(), name)
 
     # ---------- link postingan terbaru (Profil → video pertama → Bagikan → Salin link) ----------
@@ -446,48 +454,23 @@ class TikTokPoster:
         return self._publish(path, caption, dry_run, keep=reuse)
 
     def ensure_many(self, files):
-        """Kirim banyak file sekaligus (paralel), cek sampai semua ada, kirim ulang yang belum masuk."""
-        names = [n for n, _ in files]
-        ls = lambda: self.sh("cd " + DCIM + " && ls -l " + " ".join(f"'{n}'" for n in names) + " 2>/dev/null")
-        def present():
-            out = ls()
-            ok = set()
-            for line in out.splitlines():
-                parts = line.split()
-                if len(parts) >= 5 and parts[-1] in names and parts[4].isdigit() and int(parts[4]) > 0:
-                    ok.add(parts[-1])
-            return ok
-        have = present()
-        self.log(f"   {len(have)}/{len(names)} file sudah ada di HP")
-        # VSPhone/VMOS hanya memproses 1 kiriman file per HP → kirim satu per satu, tunggu selesai
-        for attempt in range(2):
-            missing = [(n, fn) for n, fn in files if n not in have]
-            if not missing:
-                break
-            for idx, (n, fn) in enumerate(missing):
-                self.log(f"   kirim foto {idx + 1}/{len(missing)}{' (ulang)' if attempt else ''}")
-                try:
-                    d = self.vs.upload_url([self.pad], fn(), n, "/DCIM/Camera/")
-                    task = d[0] if isinstance(d, list) and d else (d or {})
-                    if task.get("taskId"):
-                        try:
-                            self.vs.wait_task(task["taskId"], "file", timeout=180, every=3)
-                        except Exception as e:
-                            self.log(f"   (status kirim {n}: {e})")
-                except Exception as e:
-                    self.log(f"   (gagal kirim {n}: {e})")
-                    continue
-                for _ in range(12):
-                    if self.has_file(n):
-                        have.add(n)
+        """Foto slide: kirim satu per satu (VSPhone/VMOS 1 kiriman per HP), pakai yang sudah ada."""
+        paths = []
+        for idx, (n, fn) in enumerate(files):
+            f = self.find_file(n)
+            if not f:
+                self.log(f"   kirim foto {idx + 1}/{len(files)}")
+                for attempt in range(2):
+                    try:
+                        f = self.upload_video(fn(), n, quiet=True)
                         break
-                    time.sleep(3)
-        missing = [n for n in names if n not in have]
-        if missing:
-            raise StepError(f"{len(missing)} dari {len(names)} foto tidak masuk ke HP")
-        self.sh("; ".join(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{DCIM}{n}' >/dev/null" for n in names))
-        time.sleep(4)
-        return [DCIM + n for n in names]
+                    except Exception as e:
+                        self.log(f"   (foto {idx + 1} gagal: {e})")
+            if not f:
+                raise StepError(f"Foto {idx + 1} dari {len(files)} tidak masuk ke HP")
+            paths.append(f)
+        self.log(f"   {len(paths)} foto siap di HP")
+        return paths
 
     def post_slides(self, files, caption, dry_run=True):
         """Foto slide: [(nama_file, url_fn)] 9 foto acak + template → DCIM → share ke TikTok sebagai postingan foto."""
