@@ -196,6 +196,24 @@ class TikTokPoster:
         time.sleep(4)
         return path
 
+    def focus(self):
+        out = self.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -2")
+        return out
+
+    def tiktok_on_top(self):
+        return PKG in self.focus()
+
+    def launch_tiktok(self):
+        for i in range(3):
+            self.sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")
+            for _ in range(6):
+                time.sleep(4)
+                if self.tiktok_on_top():
+                    time.sleep(6)  # tunggu beranda selesai dimuat
+                    return True
+            self.log(f"   TikTok belum terbuka (coba {i + 1}): {self.focus().strip()[:120]}")
+        raise StepError("TikTok tidak mau terbuka")
+
     def media_id(self, path):
         out = self.sh(f"content query --uri content://media/external/video/media --projection _id:_data --where \"_data LIKE '%{path.split('/')[-1]}'\"")
         self.log(f"   media: {out.strip()[:120] or '(kosong)'}")
@@ -209,9 +227,12 @@ class TikTokPoster:
         mid = self.media_id(path)
         if mid:
             uri = f"content://media/external/video/media/{mid}"
-            self.sh(f"am start -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM '{uri}' "
-                    f"--grant-read-uri-permission -p {PKG}")
-            time.sleep(8)
+            out = self.sh(f"am start -W -a android.intent.action.SEND -t video/* --eu android.intent.extra.STREAM '{uri}' "
+                          f"--grant-read-uri-permission -p {PKG} 2>&1 | head -5")
+            self.log(f"   share: {' '.join(out.split())[:160]}")
+            time.sleep(10)
+            if not self.tiktok_on_top():
+                self.log(f"   TikTok tidak di depan setelah share: {self.focus().strip()[:120]}")
             nodes = self.dump()
             for _ in range(3):
                 if not self.dismiss_popups(nodes):
@@ -231,8 +252,7 @@ class TikTokPoster:
             self.vs.stop_app(self.pad, PKG)
             time.sleep(2)
         # Cadangan: buka TikTok → + → Unggah → pilih video terbaru
-        self.vs.start_app(self.pad, PKG)
-        time.sleep(10)
+        self.launch_tiktok()
         try:
             self.wait_and_tap(T_CREATE, "tombol_plus", bottom_half=True, timeout=25)
         except StepError:
