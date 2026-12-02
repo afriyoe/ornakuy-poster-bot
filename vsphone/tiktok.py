@@ -528,8 +528,11 @@ class TikTokPoster:
                 try:
                     self.wait_and_tap(T_NEXT, "berikutnya_1", timeout=12)
                 except StepError:
+                    self.shot("editor_sebelum_next")
                     self.log("   tap tombol Next di kanan bawah (posisi)")
                     self.tap(self.w * 0.86, self.h * 0.95)
+                    time.sleep(4)
+                    self.shot("setelah_next")
             else:
                 self.wait_and_tap(T_NEXT, "berikutnya_1")
             time.sleep(4)
