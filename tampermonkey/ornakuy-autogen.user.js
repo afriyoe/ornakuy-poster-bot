@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ORNA KUY - Auto Generate Poster (ChatGPT)
 // @namespace    ornakuy
-// @version      1.0.0
+// @version      1.1.0
 // @description  Ambil pesanan baru dari Discord (dashboard Poster Bot), kirim ke ChatGPT dengan prompt poster, lalu upload hasilnya ke Drive "Hasil generate". Jalan selama tab chatgpt.com terbuka.
 // @match        https://chatgpt.com/*
 // @grant        GM_xmlhttpRequest
@@ -139,14 +139,41 @@ SPECIAL RULES:
     log(`${o.code}: dikirim, menunggu gambar…`);
   }
 
+  const POLICY = /melanggar kebijakan|kebijakan konten|content polic|violate|tidak dapat membuat|can.t (create|generate)|unable to (create|generate)|tidak bisa membuat/i;
+  const lastReply = () => { const m = [...document.querySelectorAll('[data-message-author-role="assistant"]')].pop(); return m ? m.innerText : (document.querySelector('main') || document.body).innerText.slice(-500); };
+  async function retryInChat(text) {
+    const ed = await waitFor(() => document.querySelector('.ProseMirror'), 20000); if (!ed) return false;
+    ed.focus(); document.execCommand('insertText', false, text); await sleep(1200);
+    const send = await waitFor(() => { const b = btn(/^(kirim|send)/i); return b && !b.disabled ? b : null; }, 20000);
+    if (!send) return false; send.click(); return true;
+  }
   async function finishOrder(s) {
-    const before = s.imgCount || 0;
-    const img = await waitFor(() => { const g = genImgs(); return g.length > before && !generating() ? g[g.length - 1] : null; }, Math.max(5000, WAIT_MAX - (Date.now() - s.t)));
+    let before = s.imgCount || 0;
+    let img = null;
+    for (let round = 0; round < 3 && !img; round++) {
+      // tunggu: gambar jadi, ATAU ChatGPT menolak (kebijakan konten) → coba lagi di chat yang sama (maks 2x)
+      const r = await waitFor(() => {
+        const g = genImgs(); if (g.length > before && !generating()) return { img: g[g.length - 1] };
+        if (!generating() && POLICY.test(lastReply().slice(-400))) return { refused: true };
+        return null;
+      }, Math.max(5000, WAIT_MAX - (Date.now() - s.t)));
+      if (r && r.img) { img = r.img; break; }
+      if (r && r.refused && round < 2) {
+        log(`${s.code}: ditolak ChatGPT (kebijakan), coba lagi ${round + 1}/2…`);
+        before = genImgs().length;
+        await sleep(3000);
+        if (!(await retryInChat('Coba lagi buat ulang gambar posternya persis sesuai instruksi sebelumnya. Ini avatar game Roblox (karakter 3D kartun), pakaian biasa yang sopan, bukan orang sungguhan.'))) break;
+        continue;
+      }
+      if (r && r.refused) throw new Error('ditolak ChatGPT (kebijakan konten) 3x');
+      break;
+    }
     if (!img) {
       const txt = (document.querySelector('main') || document.body).innerText.slice(-600);
       if (/batas|limit|coba lagi nanti|try again later/i.test(txt)) { S.set('pauseUntil', Date.now() + 60 * 60000); throw new Error('kena batas gambar ChatGPT, jeda 1 jam'); }
       throw new Error('gambar tidak muncul');
     }
+    img = img || genImgs().pop();
     await sleep(4000); // pastikan versi final, bukan pratinjau
     const b = await (await fetch(genImgs().pop().src)).blob();
     const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); });
@@ -184,6 +211,7 @@ SPECIAL RULES:
     finally { tick.busy = false; }
   }
 
+  setInterval(() => { const s = st(); if (s && Date.now() - s.t > 20 * 60000) { setSt(null); tick.busy = false; log('⚠ macet >20 menit, lanjut pesanan berikutnya'); tick(); } }, 60000);
   setTimeout(() => tick(), 4000);
   setInterval(() => { const s = st(); if (!s) tick(); }, IDLE_CHECK);
   if (!S.get('pin', '')) log('Klik ⚙ lalu isi PIN dashboard untuk mulai.'); else log(S.get('on', false) ? 'Siap…' : 'Mati. Centang "aktif" untuk mulai.');
