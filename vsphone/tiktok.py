@@ -362,6 +362,53 @@ class TikTokPoster:
             return DCIM + name
         return self.upload_video(url_fn(), name)
 
+    # ---------- link postingan terbaru (Profil → video pertama → Bagikan → Salin link) ----------
+    def read_clipboard(self):
+        for cmd in ("service call clipboard 2 s16 com.android.shell i32 0",
+                    "service call clipboard 2 s16 com.android.shell s16 null i32 0"):
+            out = self.sh(cmd + " 2>/dev/null")
+            txt = "".join(re.findall(r"'([^']*)'", out)).replace(".", "")
+            hexs = re.findall(r" ([0-9a-f]{8})", out)
+            chars = []
+            for h in hexs:  # parcel = UTF-16LE, 2 karakter per word
+                for v in (int(h[4:], 16), int(h[:4], 16)):
+                    chars.append(chr(v) if 32 <= v < 127 else " ")
+            raw = "".join(chars)
+            m = re.search(r"https?://\S*tiktok\.com/\S+", raw)
+            if m:
+                return m.group(0).strip()
+        return None
+
+    def latest_link(self):
+        self.launch_tiktok()
+        nodes = self.dump()
+        prof = self.find([n for n in nodes if n.y1 > self.h * 0.85], ["Profil", "Profile"], exact=True)
+        self.tap(*(prof.center if prof else (self.w * 0.9, self.h * 0.965)))
+        time.sleep(5)
+        nodes = self.dump()
+        self.dismiss_popups(nodes)
+        tiles = [n for n in nodes if n.clickable and n.y1 > self.h * 0.3 and (n.x2 - n.x1) < self.w * 0.45 and (n.y2 - n.y1) > self.h * 0.12]
+        if not tiles:
+            self.save_dump(nodes, "profil")
+            raise StepError("video di profil tidak ditemukan")
+        self.tap_node(sorted(tiles, key=lambda n: (n.y1, n.x1))[0])
+        time.sleep(5)
+        nodes = self.dump()
+        sh = self.find([n for n in nodes if n.x1 > self.w * 0.75], ["Kongsi", "Share", "Bagikan"])
+        self.tap(*(sh.center if sh else (self.w * 0.92, self.h * 0.80)))
+        time.sleep(3)
+        nodes = self.dump()
+        cp = self.find(nodes, ["Salin pautan", "Copy link", "Salin tautan", "Salin link", "Salin"])
+        if not cp:
+            self.save_dump(nodes, "bagikan")
+            self.shot("bagikan")
+            raise StepError("tombol Salin link tidak ditemukan")
+        self.tap_node(cp)
+        time.sleep(2)
+        link = self.read_clipboard()
+        self.sh(f"am force-stop {PKG}")
+        return link
+
     def existing_video(self):
         """Video bot yang sudah ada di HP (untuk tes cepat tanpa upload ulang)."""
         out = self.sh(f"ls -t {DCIM}orna_* 2>/dev/null | head -1").strip()
