@@ -39,6 +39,23 @@ function vsFolderName_(offset) {
   return Number(Utilities.formatDate(d, TZ, 'd')) + ' ' + BULAN[Number(Utilities.formatDate(d, TZ, 'M')) - 1] + ' ' + Utilities.formatDate(d, TZ, 'yyyy');
 }
 
+/** Cari folder video berdasarkan nama ("29 Nov 2026" atau "29 Nov") di folder Konten Roblox. */
+function vsFindFolder_(fname) {
+  const parent = DriveApp.getFolderById(VIDEO_FOLDER_ID);
+  const names = [fname, fname.replace(/ \d{4}$/, '')];
+  for (let n = 0; n < names.length; n++) {
+    const it = parent.getFoldersByName(names[n]);
+    if (it.hasNext()) {
+      const fo = it.next(); const files = []; const fi = fo.getFiles();
+      while (fi.hasNext()) { const f = fi.next(); const mt = f.getMimeType();
+        if (mt.indexOf('video/') === 0) files.push({ id: f.getId(), name: f.getName(), mime: mt, size: f.getSize(), t: f.getDateCreated().getTime() }); }
+      files.sort(function (a, b) { return a.t - b.t; });
+      return { folder: fo.getName(), files: files };
+    }
+  }
+  return null;
+}
+
 /** Daftar posting harian per HP: [{time:'09:00', type:'video'|'slide', on:true}] (default 3 video). */
 function vsSlots_(d) {
   let sl = d.slots;
@@ -55,7 +72,8 @@ function vsPlan_(groups) {
   return vsDevices_().map(function (d, i) {
     const off = Number(d.offset) || (i + 1);
     const fname = vsFolderName_(off);
-    const g = groups.filter(function (x) { return x.folder.toLowerCase() === fname.toLowerCase(); })[0];
+    let g = groups.filter(function (x) { return x.folder.toLowerCase() === fname.toLowerCase(); })[0];
+    if (!g) g = vsFindFolder_(fname); // folder lama di luar 21 folder terbaru
     const vids = g ? g.files.filter(function (f) { return f.mime.indexOf('video/') === 0; }) : [];
     let n = 0;
     return { pad: d.pad, label: d.label, on: !!d.on, folder: fname, found: !!g,
