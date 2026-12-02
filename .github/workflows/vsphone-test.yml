@@ -6,6 +6,10 @@ on:
       pad_code:
         description: "padCode 1 HP untuk tes perintah ADB (boleh kosong)"
         required: false
+      provider:
+        description: "vsphone / vmos"
+        required: false
+        default: vsphone
 
 jobs:
   test:
@@ -24,5 +28,8 @@ jobs:
           VSPHONE_AK: ${{ secrets.VSPHONE_AK }}
           VSPHONE_SK: ${{ secrets.VSPHONE_SK }}
           VSPHONE_HOST: ${{ vars.VSPHONE_HOST }}
+          VMOS_AK: ${{ secrets.VMOS_AK }}
+          VMOS_SK: ${{ secrets.VMOS_SK }}
           TEST_PAD: ${{ inputs.pad_code }}
+          PROVIDER: ${{ inputs.provider }}
         run: python vsphone/test_api.py

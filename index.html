@@ -187,6 +187,7 @@
   .devgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 14px; padding:12px 0 0; }
   .devgrid label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted); margin:0; }
   .devgrid label.chk { flex-direction:row; align-items:center; color:var(--text); }
+  .devgrid select { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; color:var(--text); font-size:13px; }
   .devgrid .wide { grid-column:1/-1; }
   .tpl { display:flex; gap:8px; align-items:center; }
   .tpl img { width:44px; aspect-ratio:9/16; object-fit:cover; border-radius:6px; background:#222; }
@@ -788,7 +789,7 @@ function renderAuto() {
       <div class="devhead">
         <input type="checkbox" class="big" data-dev="${i}" data-k="on" ${d.on ? 'checked' : ''} title="Ikut jadwal otomatis">
         <button class="devname" data-devtoggle="${esc(d.pad)}"><b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span>
-          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
+          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}${d.provider === 'vmos' ? '<span class="st">VMOS</span>' : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
         <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(pl.folder || '')}</span>
         <button class="iconbtn detbtn" data-devtoggle="${esc(d.pad)}">${open ? '▴ Tutup' : '⚙ Atur caption & foto slide'}</button>
         <div class="chips2">${apSlots(d).slice().sort((a, b) => a.time < b.time ? -1 : 1).map(s => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {};
@@ -801,6 +802,7 @@ function renderAuto() {
           <label>Region / bahasa<input type="text" data-dev="${i}" data-k="region" value="${esc(d.region || '')}" placeholder="ID / TH / EN"></label>
           <label>Bahan mundur (hari)<input type="number" data-dev="${i}" data-k="offset" value="${esc(d.offset || i + 1)}" min="0"></label>
           <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
+          <label>Layanan cloud phone<select data-dev="${i}" data-k="provider"><option value="vsphone" ${d.provider !== 'vmos' ? 'selected' : ''}>VSPhone</option><option value="vmos" ${d.provider === 'vmos' ? 'selected' : ''}>VMOS Cloud</option></select></label>
         </div>
         <h4>Daftar posting harian</h4>
         <div class="slotlist">${apSlots(d).map((s, si) => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {}; return `<div class="slotrow">
@@ -868,8 +870,9 @@ async function onAutoClick(e) {
   const sum = e.target.closest('summary'); if (sum) { const b = sum.parentElement.dataset.devbox; if (b) setTimeout(() => { apOpen[b] = sum.parentElement.open; }, 0); return false; }
   const v = e.target.closest('[data-apv]');
   if (v) { for (const g of videoGroups || []) { const f = g.files.find(x => x.id === v.dataset.apv); if (f) apSel = { id:f.id, name:f.name, mime:f.mime, size:f.size, folder:g.folder }; } render(); return true; }
-  if (e.target.closest('#apAddDev')) { const pad = (prompt('padCode HP VSPhone baru (lihat di aplikasi VSPhone, mis. ACP67P8509XXXXXX):') || '').trim().toUpperCase();
-    if (pad) { ap.devices.push({ pad, label:'HP ' + (ap.devices.length + 1), on:true, offset:ap.devices.length + 1 }); apOpen[pad] = true; render(); toast('Isi data HP lalu klik 💾 Simpan semua', 4000); } return true; }
+  if (e.target.closest('#apAddDev')) { const pad = (prompt('padCode HP baru (dari VSPhone atau VMOS Cloud):') || '').trim().toUpperCase();
+    const vm = pad && confirm('HP ini dari VMOS Cloud?\nOK = VMOS Cloud, Batal = VSPhone');
+    if (pad) { ap.devices.push({ pad, label:'HP ' + (ap.devices.length + 1), on:true, offset:ap.devices.length + 1, provider: vm ? 'vmos' : 'vsphone' }); apOpen[pad] = true; render(); toast('Isi data HP lalu klik 💾 Simpan semua', 4000); } return true; }
   const dd = e.target.closest('[data-devdel]'); if (dd) { if (confirm('Hapus HP ini dari daftar?')) { ap.devices.splice(+dd.dataset.devdel, 1); render(); } return true; }
   const hd = e.target.closest('.devhead'); if (hd && !e.target.closest('input,button,select') ) { const t = hd.querySelector('[data-devtoggle]'); if (t) { apOpen[t.dataset.devtoggle] = !apOpen[t.dataset.devtoggle]; render(); return true; } }
   const tg = e.target.closest('[data-devtoggle]'); if (tg) { apOpen[tg.dataset.devtoggle] = !apOpen[tg.dataset.devtoggle]; render(); return true; }

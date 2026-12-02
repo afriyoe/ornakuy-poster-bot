@@ -134,13 +134,14 @@ def run_job(job_id, only_pad=None, media=None):
     try:
         st = drive({"action": "vs_state"})
         labels = {d["pad"]: (d.get("label") or d["pad"]) + (" " + d["name"] if d.get("name") else "") for d in st.get("devices", [])}
+        providers = {d["pad"]: d.get("provider") or "vsphone" for d in st.get("devices", [])}
         for jj in st.get("jobs", []):
             for pp, ii in (jj.get("items") or {}).items():
                 if ii.get("status") in ("sukses", "gagal", "uploading", "posting") and ii.get("t"):
                     bot_touch[pp] = max(bot_touch.get(pp, 0), ii["t"])
     except Exception:
-        labels = {}
-    vs = VSPhone()
+        labels, providers = {}, {}
+    clients = {}
     lo, hi = (job.get("delay") or [3, 15])[:2]
     done_one = False
     try:
@@ -162,6 +163,8 @@ def run_job(job_id, only_pad=None, media=None):
                 out = f"out/{job_id}_{pad}_{attempt}"
                 try:
                     update(job_id, pad, status="uploading", reason=f"percobaan {attempt + 1}" if attempt else "")
+                    pv = providers.get(pad, "vsphone")
+                    vs = clients.get(pv) or clients.setdefault(pv, VSPhone(provider=pv))
                     p = TikTokPoster(vs, pad, out)
                     p.on_status = lambda s, pad=pad: update(job_id, pad, status=s)
                     if attempt == 0 and time.time() * 1000 - bot_touch.get(pad, 0) > 6 * 60000:

@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from client import VSPhone, VSPhoneError  # noqa: E402
 
-vs = VSPhone()
+vs = VSPhone(provider=os.environ.get('PROVIDER') or 'vsphone')
 try:
     d = vs.infos(page=1, rows=50)
 except VSPhoneError as e:

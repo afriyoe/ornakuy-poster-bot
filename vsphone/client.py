@@ -14,6 +14,10 @@ from datetime import datetime, timezone
 
 import requests
 
+PROVIDERS = {  # API VSPhone & VMOS Cloud sama (armcloud), beda host/prefix/kunci
+    "vsphone": {"host": "api.vsphone.com", "prefix": "/vsphone/api/padApi/", "env": "VSPHONE"},
+    "vmos": {"host": "api.vmoscloud.com", "prefix": "/vcpcloud/api/padApi/", "env": "VMOS"},
+}
 PREFIX = "/vsphone/api/padApi/"
 SERVICE = "armcloud-paas"
 SIGNED_HEADERS = "content-type;host;x-content-sha256;x-date"
@@ -58,16 +62,19 @@ def sign(ak, sk, host, body_bytes, now=None):
 
 
 class VSPhone:
-    def __init__(self, ak=None, sk=None, host=None, timeout=60):
-        self.ak = ak or os.environ.get("VSPHONE_AK", "")
-        self.sk = sk or os.environ.get("VSPHONE_SK", "")
-        self.host = host or os.environ.get("VSPHONE_HOST") or "api.vsphone.com"
+    def __init__(self, ak=None, sk=None, host=None, timeout=60, provider="vsphone"):
+        pv = PROVIDERS.get(provider or "vsphone", PROVIDERS["vsphone"])
+        env = pv["env"]
+        self.ak = ak or os.environ.get(f"{env}_AK", "")
+        self.sk = sk or os.environ.get(f"{env}_SK", "")
+        self.host = host or os.environ.get(f"{env}_HOST") or pv["host"]
+        self.prefix = pv["prefix"]
         self.timeout = timeout
         if not self.ak or not self.sk:
-            raise RuntimeError("VSPHONE_AK / VSPHONE_SK belum diisi di GitHub Secrets")
+            raise RuntimeError(f"{env}_AK / {env}_SK belum diisi di GitHub Secrets")
 
     def call(self, api, body=None, retries=2):
-        path = PREFIX + api
+        path = self.prefix + api
         raw = json.dumps(body or {}, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         last = None
         for i in range(retries + 1):
