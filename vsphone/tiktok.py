@@ -30,7 +30,7 @@ T_CAPTION_HINT = ["Tambahkan deskripsi", "Tambah penerangan", "Tambahkan keteran
 # Popup umum yang aman ditutup / disetujui
 T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
            "Tidak sekarang", "Not now", "SEMASA MENGGUNAKAN APL", "Semasa menggunakan apl", "Benarkan", "BENARKAN", "Bukan sekarang", "Langkau", "Faham", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
-           "Mengerti", "Oke", "OK", "Got it", "Tolak", "Decline", "Batalkan pembaruan"]  # JANGAN "Close": itu tombol X editor
+           "Mengerti", "Oke", "OK", "Got it", "Tolak", "Decline", "Jangan benarkan", "Jangan izinkan", "Don't allow", "Do not allow", "Batalkan pembaruan"]  # JANGAN "Close": itu tombol X editor
 
 
 class StepError(Exception):
