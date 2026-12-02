@@ -76,6 +76,7 @@ class TikTokPoster:
     def __init__(self, vs: VSPhone, pad, out_dir="out", log=print):
         self.vs, self.pad, self.out, self.log = vs, pad, out_dir, log
         self.shots = []
+        self.on_status = lambda status: None
         os.makedirs(out_dir, exist_ok=True)
         size = self.sh("wm size")
         m = re.search(r"Override size: (\d+)x(\d+)", size) or re.search(r"(\d+)x(\d+)", size)
@@ -232,6 +233,7 @@ class TikTokPoster:
 
     def open_editor(self, path):
         self.log("3. Buka TikTok…")
+        self.on_status("posting")
         self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; input keyevent 3")
         time.sleep(2)
         mid = self.media_id(path)
@@ -340,12 +342,21 @@ class TikTokPoster:
                 self.wait_and_tap(T_NEXT, "berikutnya_2")
                 time.sleep(4)
             self.fill_caption(caption)
-            nodes = self.dump()
-            btn = self.find([n for n in nodes if n.y1 > self.h * 0.6], T_POST, exact=True)
+            btn, nodes = None, []
+            for _ in range(5):  # layar posting kadang belum selesai dimuat → coba beberapa kali
+                time.sleep(3)
+                nodes = self.dump()
+                btn = self.find([n for n in nodes if n.y1 > self.h * 0.6], T_POST, exact=True)
+                if btn:
+                    break
             if not btn:
                 self.save_dump(nodes, "tombol_posting")
-                self.shot("gagal_posting")
-                raise StepError("Tombol Posting tidak ditemukan")
+                self.shot("layar_posting")
+                if dry_run:
+                    self.log("6. DRY RUN: tombol Post tidak terbaca di data layar (cek screenshot), TIDAK ditekan")
+                    return "dry_run_ok"
+                self.log("   tombol Post tidak terbaca, tap posisi kanan bawah")
+                btn = Node("Post(posisi)", "", "", "", "true", f"[{int(self.w * .66)},{int(self.h * .92)}][{int(self.w * .96)},{int(self.h * .97)}]")
             if dry_run:
                 self.log(f"6. DRY RUN: tombol '{btn.label()}' ditemukan, TIDAK ditekan ✓")
                 self.shot("dry_run_siap_posting")

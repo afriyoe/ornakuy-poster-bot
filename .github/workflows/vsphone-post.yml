@@ -1,0 +1,40 @@
+name: VSPhone - auto post
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "ID job dari dashboard"
+        required: true
+  schedule:
+    - cron: "*/15 * * * *"   # cek jadwal posting tiap 15 menit
+
+permissions:
+  contents: write   # file video sementara di GitHub Release
+
+concurrency:
+  group: vsphone-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vsphone
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Jalankan
+        env:
+          VSPHONE_AK: ${{ secrets.VSPHONE_AK }}
+          VSPHONE_SK: ${{ secrets.VSPHONE_SK }}
+          VSPHONE_HOST: ${{ vars.VSPHONE_HOST }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "${{ inputs.job_id }}" ]; then python -u vsphone/worker.py --job "${{ inputs.job_id }}"; else python -u vsphone/worker.py --due; fi
