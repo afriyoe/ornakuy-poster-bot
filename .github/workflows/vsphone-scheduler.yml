@@ -38,7 +38,6 @@ jobs:
           APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
           GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_VSPHONE: ${{ secrets.DISCORD_WEBHOOK_VSPHONE }}
-          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: |
           end=$(( $(date +%s) + 320*60 ))
           while [ $(date +%s) -lt $end ]; do

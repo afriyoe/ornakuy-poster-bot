@@ -57,27 +57,22 @@ def send_shots(job_id, pad, files):
     return ids
 
 
-def post_link(user, since, tries=3):
-    """Cari link postingan terbaru akun TikTok via Apify (secret APIFY_TOKEN). None kalau tidak ketemu."""
-    tok = os.environ.get("APIFY_TOKEN", "")
-    if not (tok and user):
+def post_link(user, since, tries=4):
+    """Link postingan terbaru akun TikTok, gratis dari halaman embed kreator. None kalau belum muncul."""
+    if not user:
         return None
     import requests
-    body = {"profiles": [user], "resultsPerPage": 3, "profileScrapeSections": ["videos"],
-            "shouldDownloadVideos": False, "shouldDownloadCovers": False, "shouldDownloadSubtitles": False}
+    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     for i in range(tries):
-        time.sleep(60 if i == 0 else 90)  # TikTok butuh waktu memproses postingan
+        time.sleep(45 if i == 0 else 60)  # TikTok butuh waktu memproses postingan
         try:
-            r = requests.post("https://api.apify.com/v2/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items",
-                              params={"token": tok}, json=body, timeout=240)
-            items = r.json() if r.ok else []
-            items = [x for x in items if isinstance(x, dict) and x.get("webVideoUrl")]
-            items.sort(key=lambda x: x.get("createTime") or 0, reverse=True)
-            if items and (items[0].get("createTime") or 0) >= since - 180:
-                return items[0]["webVideoUrl"]
+            html = requests.get(f"https://www.tiktok.com/embed/@{user}", headers={"User-Agent": ua}, timeout=30).text
+            ids = [int(x) for x in re.findall(r'"id":"(7\d{18})","desc"', html)]
+            if ids and (max(ids) >> 32) >= since - 300:  # id TikTok = waktu posting (detik) << 32
+                return f"https://www.tiktok.com/@{user}/video/{max(ids)}"
             print(f"   link: postingan baru belum muncul (coba {i + 1}/{tries})")
         except Exception as e:
-            print("   link: gagal cek Apify:", e)
+            print("   link: gagal cek:", e)
     return None
 
 
