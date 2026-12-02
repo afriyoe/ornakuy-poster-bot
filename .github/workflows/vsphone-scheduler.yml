@@ -41,6 +41,7 @@ jobs:
         run: |
           end=$(( $(date +%s) + 320*60 ))
           while [ $(date +%s) -lt $end ]; do
+            git fetch -q --depth 1 origin main && git reset -q --hard origin/main || true   # selalu pakai kode terbaru
             python -u vsphone/worker.py --due || echo "(cek gagal, coba lagi nanti)"
             sleep 180
           done
