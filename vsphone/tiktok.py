@@ -253,7 +253,7 @@ class TikTokPoster:
             self.log(f"   TikTok belum terbuka (coba {i + 1}): {self.focus().strip()[:120]}")
         raise StepError("TikTok tidak mau terbuka")
 
-    def check_idle(self, minutes=3):
+    def check_idle(self, minutes=1.5):
         out = self.sh("cat /proc/uptime; dumpsys power | grep -m1 mLastUserActivityTime")
         try:
             up = float(out.split()[0]) * 1000
