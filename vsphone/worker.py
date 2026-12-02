@@ -57,7 +57,31 @@ def send_shots(job_id, pad, files):
     return ids
 
 
-def notify(job, pad, status, reason="", files=(), label=""):
+def post_link(user, since, tries=3):
+    """Cari link postingan terbaru akun TikTok via Apify (secret APIFY_TOKEN). None kalau tidak ketemu."""
+    tok = os.environ.get("APIFY_TOKEN", "")
+    if not (tok and user):
+        return None
+    import requests
+    body = {"profiles": [user], "resultsPerPage": 3, "profileScrapeSections": ["videos"],
+            "shouldDownloadVideos": False, "shouldDownloadCovers": False, "shouldDownloadSubtitles": False}
+    for i in range(tries):
+        time.sleep(60 if i == 0 else 90)  # TikTok butuh waktu memproses postingan
+        try:
+            r = requests.post("https://api.apify.com/v2/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items",
+                              params={"token": tok}, json=body, timeout=240)
+            items = r.json() if r.ok else []
+            items = [x for x in items if isinstance(x, dict) and x.get("webVideoUrl")]
+            items.sort(key=lambda x: x.get("createTime") or 0, reverse=True)
+            if items and (items[0].get("createTime") or 0) >= since - 180:
+                return items[0]["webVideoUrl"]
+            print(f"   link: postingan baru belum muncul (coba {i + 1}/{tries})")
+        except Exception as e:
+            print("   link: gagal cek Apify:", e)
+    return None
+
+
+def notify(job, pad, status, reason="", files=(), label="", since=None):
     """Kirim hasil ke Discord (secret DISCORD_WEBHOOK_VSPHONE) + screenshot bukti."""
     url = os.environ.get("DISCORD_WEBHOOK_VSPHONE", "")
     if not url:
@@ -78,8 +102,14 @@ def notify(job, pad, status, reason="", files=(), label=""):
     if reason and status != "sukses":
         fields.append({"name": "Alasan", "value": reason[:1000], "inline": False})
     m = re.search(r"@([\w.]+)", label or "")
-    if m and status == "sukses":
-        fields.insert(0, {"name": "Cek postingan", "value": f"https://www.tiktok.com/@{m.group(1)}", "inline": False})
+    if status == "sukses":
+        files = ()  # sukses: kirim link postingan, bukan screenshot
+        if m:
+            link = None if job.get("dryRun") else post_link(m.group(1), since or time.time())
+            fields.insert(0, {"name": "Link postingan" if link else "Cek postingan (profil)",
+                              "value": link or f"https://www.tiktok.com/@{m.group(1)}", "inline": False})
+            if link:
+                print("   link:", link)
     emb = {"title": title[:250], "description": desc, "color": color, "fields": fields,
            "footer": {"text": f"ORNA KUY Auto Post · job {job.get('id')}"}}
     files = [f for f in files if os.path.exists(f)][-3:]
@@ -201,10 +231,11 @@ def run_job(job_id, only_pad=None, media=None):
                         v = it.get("video") or job["video"]
                         res = p.post(None, caption, dry_run=job.get("dryRun", True), file_name=dev_name(v["id"], v.get("name"), "video"),
                                      url_fn=lambda v=v: media.url(v["id"], v.get("name"))[0])
+                    t_post = time.time()
                     update(job_id, pad, status="sukses", shots=send_shots(job_id, pad, p.shots),
                            reason="dry run: berhenti sebelum Post" if res == "dry_run_ok" else "")
                     print(f"✓ {pad}: {res}")
-                    notify(job, pad, "sukses", files=p.shots, label=labels.get(pad, ""))
+                    notify(job, pad, "sukses", label=labels.get(pad, ""), since=t_post)
                     done_one = True
                     break
                 except HpDipakai as e:

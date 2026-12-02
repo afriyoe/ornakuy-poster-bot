@@ -42,6 +42,7 @@ jobs:
           APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
           GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_VSPHONE: ${{ secrets.DISCORD_WEBHOOK_VSPHONE }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: |
           if [ -n "${{ inputs.job_id }}" ]; then python -u vsphone/worker.py --job "${{ inputs.job_id }}" --pad "${{ inputs.pad }}"; else python -u vsphone/worker.py --due; fi
       - name: Simpan screenshot debug (1 hari)
