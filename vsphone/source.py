@@ -76,7 +76,8 @@ class TempHost:
         self.assets = []
 
     def put(self, path, name):
-        name = re.sub(r"[^\w.-]", "_", name)
+        base, ext = os.path.splitext(re.sub(r"[^\w.-]", "_", name))
+        name = f"{base}_{int(time.time() * 1000) % 10**8}{ext}"  # nama unik → tidak bentrok dengan sisa asset lama
         for a in self.rel.get("assets", []):  # hapus sisa lama dengan nama sama
             if a["name"] == name:
                 requests.delete(a["url"], headers=self.h, timeout=30)

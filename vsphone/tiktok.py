@@ -459,21 +459,29 @@ class TikTokPoster:
             return ok
         have = present()
         self.log(f"   {len(have)}/{len(names)} file sudah ada di HP")
-        for attempt in range(3):
+        # VSPhone/VMOS hanya memproses 1 kiriman file per HP → kirim satu per satu, tunggu selesai
+        for attempt in range(2):
             missing = [(n, fn) for n, fn in files if n not in have]
             if not missing:
                 break
-            self.log(f"   kirim {len(missing)} file (percobaan {attempt + 1})…")
-            for n, fn in missing:
+            for idx, (n, fn) in enumerate(missing):
+                self.log(f"   kirim foto {idx + 1}/{len(missing)}{' (ulang)' if attempt else ''}")
                 try:
-                    self.vs.upload_url([self.pad], fn(), n, "/DCIM/Camera/")
+                    d = self.vs.upload_url([self.pad], fn(), n, "/DCIM/Camera/")
+                    task = d[0] if isinstance(d, list) and d else (d or {})
+                    if task.get("taskId"):
+                        try:
+                            self.vs.wait_task(task["taskId"], "file", timeout=180, every=3)
+                        except Exception as e:
+                            self.log(f"   (status kirim {n}: {e})")
                 except Exception as e:
                     self.log(f"   (gagal kirim {n}: {e})")
-            for _ in range(36):  # tunggu ≤ 3 menit
-                time.sleep(5)
-                have = present()
-                if all(n in have for n, _ in files):
-                    break
+                    continue
+                for _ in range(12):
+                    if self.has_file(n):
+                        have.add(n)
+                        break
+                    time.sleep(3)
         missing = [n for n in names if n not in have]
         if missing:
             raise StepError(f"{len(missing)} dari {len(names)} foto tidak masuk ke HP")
