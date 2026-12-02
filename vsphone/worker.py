@@ -77,6 +77,9 @@ def notify(job, pad, status, reason="", files=(), label=""):
         fields.append({"name": "Video", "value": f"{v.get('name')} ({v.get('folder', '')})"[:1000], "inline": False})
     if reason and status != "sukses":
         fields.append({"name": "Alasan", "value": reason[:1000], "inline": False})
+    m = re.search(r"@([\w.]+)", label or "")
+    if m and status == "sukses":
+        fields.insert(0, {"name": "Cek postingan", "value": f"https://www.tiktok.com/@{m.group(1)}", "inline": False})
     emb = {"title": title[:250], "description": desc, "color": color, "fields": fields,
            "footer": {"text": f"ORNA KUY Auto Post · job {job.get('id')}"}}
     files = [f for f in files if os.path.exists(f)][-3:]
