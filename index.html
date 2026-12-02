@@ -779,7 +779,7 @@ function renderAuto() {
 
   <section class="apbox"><div class="aphead"><h3>⏰ Jadwal otomatis harian</h3>
      <label class="switch"><input type="checkbox" id="apOn" ${A.on ? 'checked' : ''}><span>${A.on ? 'AKTIF' : 'MATI'}</span></label></div>
-    <div class="aprow">Jeda antar HP <input type="number" id="apLo" value="${esc(A.delay[0])}" min="0" style="width:56px"> – <input type="number" id="apHi" value="${esc(A.delay[1])}" min="0" style="width:56px"> menit
+    <div class="aprow" title="Setelah HP 1 selesai posting, bot menunggu waktu acak di antara 2 angka ini sebelum HP berikutnya posting">Jeda acak antar HP: <input type="number" id="apLo" value="${esc(A.delay[0])}" min="0" style="width:56px"> sampai <input type="number" id="apHi" value="${esc(A.delay[1])}" min="0" style="width:56px"> menit
       <label><input type="checkbox" id="apSpin" ${A.spin ? 'checked' : ''}> acak urutan hashtag</label>
       <label class="${A.dryRun ? 'warnlbl' : ''}"><input type="checkbox" id="apDry" ${A.dryRun ? 'checked' : ''}> Dry run (tidak menekan Post)</label></div>
     <div class="muted" style="font-size:12px;margin:2px 0 10px">Centang HP yang ikut otomatis. Klik nama HP untuk detail: caption, region, template slide, dan daftar posting (tambah/hapus video atau foto slide). Video ke-1, 2, 3 di folder bahan dipakai berurutan untuk posting video ke-1, 2, 3.</div>
