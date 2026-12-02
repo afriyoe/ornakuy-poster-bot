@@ -1,0 +1,12 @@
+name: tmp link test
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          curl -s -m 25 -A "$UA" "https://www.tiktok.com/embed/@dropfit.roblox" -o e.html; wc -c e.html
+          grep -oE '7[0-9]{18}' e.html | sort | uniq -c | sort -rn | head -12
+          grep -oE '"createTime":"?[0-9]+' e.html | head -5
+          grep -oE '"(id|videoId|itemId)":"7[0-9]{18}"[^}]{0,80}' e.html | head -8
