@@ -17,7 +17,8 @@ import requests
 
 from client import VSPhone, VSPhoneError
 
-PKG = os.environ.get("TIKTOK_PKG", "com.ss.android.ugc.trill")
+PKGS = ["com.ss.android.ugc.trill", "com.zhiliaoapp.musically"]  # TikTok Asia / global
+PKG = os.environ.get("TIKTOK_PKG", "")
 DCIM = "/sdcard/DCIM/Camera/"
 
 # Kata kunci tombol (Bahasa Indonesia + English sebagai cadangan)
@@ -79,6 +80,14 @@ class TikTokPoster:
         size = self.sh("wm size")
         m = re.search(r"Override size: (\d+)x(\d+)", size) or re.search(r"(\d+)x(\d+)", size)
         self.w, self.h = (int(m.group(1)), int(m.group(2))) if m else (720, 1280)
+        global PKG
+        if not PKG or True:
+            pk = self.sh("pm list packages | grep -E 'musically|ugc.trill'")
+            found = [x for x in PKGS if x in pk]
+            if not found:
+                raise StepError("TikTok tidak terpasang di HP ini")
+            PKG = found[0]
+        self.log(f"   TikTok: {PKG}")
 
     # ---------- dasar ----------
     def sh(self, cmd, timeout=120):
