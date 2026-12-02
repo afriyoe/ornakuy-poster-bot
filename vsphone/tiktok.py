@@ -243,6 +243,10 @@ class TikTokPoster:
 
     def launch_tiktok(self):
         for i in range(3):
+            if "com.android.vending" in self.focus():  # jendela Play Store (minta update) menutupi TikTok
+                self.log("   tutup jendela Play Store")
+                self.sh("am force-stop com.android.vending; input keyevent 4")
+                time.sleep(2)
             self.sh(f"input keyevent 3; am start -n $(cmd package resolve-activity --brief {PKG} | tail -1) >/dev/null 2>&1 "
                     f"|| monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")
             for _ in range(6):
@@ -274,7 +278,7 @@ class TikTokPoster:
     def open_editor(self, path):
         self.log("3. Buka TikTok…")
         self.on_status("posting")
-        self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; input keyevent 3; "
+        self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; am force-stop com.android.vending; input keyevent 3; "
                 + "; ".join(f"pm grant {PKG} android.permission.{x} 2>/dev/null" for x in
                             ("READ_MEDIA_VIDEO", "READ_MEDIA_IMAGES", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
                              "CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")))
