@@ -1,0 +1,51 @@
+name: VSPhone - penjadwal
+
+# Cron GitHub di repo ini sering tidak jalan, jadi penjadwal ini jalan terus (±5,5 jam),
+# cek jadwal tiap 3 menit, lalu memicu dirinya sendiri lagi sebelum selesai.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7 * * * *"   # cadangan: hidupkan lagi kalau rantainya putus
+
+permissions:
+  contents: write   # file video sementara di GitHub Release
+  actions: write    # memicu dirinya sendiri
+
+concurrency:
+  group: vsphone-scheduler
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vsphone
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Cek jadwal tiap 3 menit
+        env:
+          VSPHONE_AK: ${{ secrets.VSPHONE_AK }}
+          VSPHONE_SK: ${{ secrets.VSPHONE_SK }}
+          VSPHONE_HOST: ${{ vars.VSPHONE_HOST }}
+          VMOS_AK: ${{ secrets.VMOS_AK }}
+          VMOS_SK: ${{ secrets.VMOS_SK }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK_VSPHONE: ${{ secrets.DISCORD_WEBHOOK_VSPHONE }}
+        run: |
+          end=$(( $(date +%s) + 320*60 ))
+          while [ $(date +%s) -lt $end ]; do
+            python -u vsphone/worker.py --due || echo "(cek gagal, coba lagi nanti)"
+            sleep 180
+          done
+      - name: Hidupkan penjadwal berikutnya
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run vsphone-scheduler.yml -R ${{ github.repository }} --ref main

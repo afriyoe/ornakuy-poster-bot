@@ -143,24 +143,6 @@ function vsCollect_() {
   return ids;
 }
 
-/** Dipanggil trigger waktu Apps Script tiap 5 menit (lebih tepat dari cron GitHub). */
-function vsTick() {
-  const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return;
-  try {
-    if (!vsAuto_().on && !vsJobs_().some(function (j) { return j.status === 'scheduled' || j.status === 'menunggu' || j.status === 'queued'; })) return;
-    const ids = vsCollect_();
-    const last = Number(vsProps_().getProperty('vs_last_dispatch') || 0);
-    if (ids.length && Date.now() - last > 4 * 60000) { vsDispatch_('', ''); vsProps_().setProperty('vs_last_dispatch', String(Date.now())); }
-  } finally { lock.releaseLock(); }
-}
-
-/** Jalankan SEKALI dari editor (pilih fungsi vsInstallTick → Jalankan → izinkan). */
-function vsInstallTick() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'vsTick') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('vsTick').timeBased().everyMinutes(5).create();
-  Logger.log('Trigger vsTick tiap 5 menit terpasang');
-}
-
 function vsAction_(body) {
   const a = body.action;
   if (a === 'vs_state') { // semua data untuk tab Auto Post dalam 1 panggilan
