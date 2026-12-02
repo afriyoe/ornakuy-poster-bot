@@ -163,11 +163,27 @@
   .aptab th { text-align:left; color:var(--muted); font-weight:500; padding:6px 8px; border-bottom:1px solid var(--line); }
   .aptab td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
   .aptab .vn { max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; margin-bottom:4px; }
+  .dev { border:1px solid var(--line); border-radius:12px; margin:8px 0; background:var(--card2); }
+  .dev.open { border-color:#45454f; }
+  .devhead { display:flex; align-items:center; gap:10px; padding:10px 12px; flex-wrap:wrap; }
+  .devhead input.big { width:20px; height:20px; accent-color:var(--ok); }
+  .devname { background:none; border:0; color:var(--text); cursor:pointer; display:flex; gap:8px; align-items:center; padding:4px 2px; font-size:14px; }
+  .devname:hover b { text-decoration:underline; }
+  .caret { color:var(--muted); }
+  .chips2 { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
+  .slot { font-size:12px; background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:4px 10px; display:inline-flex; gap:6px; align-items:center; }
+  .slot.off { opacity:.4; text-decoration:line-through; }
+  .devbody { padding:0 14px 14px; border-top:1px solid var(--line); }
+  .devbody h4 { margin:14px 0 6px; font-size:13px; }
+  .slotlist { display:flex; flex-direction:column; gap:6px; }
+  .slotrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .slotrow select { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 8px; color:var(--text); font-size:13px; }
+  .vn2 { font-size:12px; flex:1; min-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   details.dev { border:1px solid var(--line); border-radius:12px; margin:8px 0; background:var(--card2); }
   details.dev summary, details.apbox summary { cursor:pointer; list-style:none; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   details.dev summary { padding:12px 14px; }
   details.dev summary::-webkit-details-marker, details.apbox summary::-webkit-details-marker { display:none; }
-  .devgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 14px; padding:0 14px 14px; }
+  .devgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 14px; padding:12px 0 0; }
   .devgrid label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted); margin:0; }
   .devgrid label.chk { flex-direction:row; align-items:center; color:var(--text); }
   .devgrid .wide { grid-column:1/-1; }
@@ -357,7 +373,7 @@ function render() {
     seen: 'Foto mentah dan kode yang sudah pernah di-generate. Hasilnya ada di tab Hasil generate.',
     results: 'Semua hasil generate, dikelompokkan per folder tanggal di Google Drive.',
     videos: 'Video konten tim per folder tanggal tayang (angka di tab = video untuk besok). Klik video untuk preview.',
-    auto: 'Posting otomatis ke cloud phone VSPhone. Jadwal harian berjalan sendiri; atur caption, region & template slide per HP.',
+    auto: 'Posting otomatis ke cloud phone VSPhone: jadwal harian per HP berjalan sendiri. Centang HP, klik namanya untuk atur detail & daftar posting.',
     post: 'Checklist posting: download + salin caption, jadwalkan di TikTok Studio / Instagram / cloud phone, lalu klik nama akun untuk ubah status (belum → ⏰ terjadwal → ✓ terposting).'
   };
   $('hint').textContent = hints[tab];
@@ -743,6 +759,10 @@ function apLoad() {
 const apFmt = t => new Date(t).toLocaleString('id-ID', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
 const apDev = p => (ap.devices || []).find(d => d.pad === p) || { label:p };
 const apLbl = p => { const d = apDev(p); return esc(d.label || p) + (d.name ? ` <span class="muted">${esc(d.name)}</span>` : ''); };
+function apSlots(d) {
+  if (!d.slots || !d.slots.length) d.slots = (ap.auto.times || ['09:00', '12:00', '16:00']).map(t => ({ time:t, type:'video', on:true })).concat(d.slideTime ? [{ time:d.slideTime, type:'slide', on:true }] : []);
+  return d.slots;
+}
 function renderAuto() {
   if (!cfg().url) { $('main').innerHTML = '<div class="empty">Sambungkan Drive dulu di ⚙ Pengaturan.</div>'; return; }
   if (!ap) { $('main').innerHTML = '<div class="empty">Memuat Auto Post…</div>'; apLoad(); return; }
@@ -750,7 +770,8 @@ function renderAuto() {
   const A = ap.auto, today = new Date().toDateString();
   const busy = []; ap.jobs.forEach(j => (j.pads || []).forEach(p => { if ((j.items[p] || {}).status === 'hp_dipakai') busy.push({ j, p }); }));
   const todays = ap.jobs.filter(j => j.auto && new Date(j.created).toDateString() === today);
-  const slotSt = (pad, t) => { const j = todays.find(x => x.type !== 'slide' && x.slot === t); const it = j && j.items[pad]; return it ? `<span class="st ${esc(it.status)}">${AP_ST[it.status] || esc(it.status)}</span>` : '<span class="st">belum</span>'; };
+  const stOf = (pad, s) => { const j = todays.find(x => x.slot === s.time && (x.type || 'video') === s.type && x.items[pad]); const it = j && j.items[pad]; return it ? `<span class="st ${esc(it.status)}">${AP_ST[it.status] || esc(it.status)}</span>` : ''; };
+  const planOf = pad => (ap.plan || []).find(p => p.pad === pad) || { slots:[] };
   $('main').innerHTML = `<div class="ap">
   ${busy.map(b => `<div class="apwarn">⚠ <b>${apLbl(b.p)}</b> sedang dibuka saat jadwal ${esc(b.j.slot || '')}. Tutup dulu tampilan HP itu di VSPhone, lalu
      <button class="btn primary" data-apresume="${esc(b.j.id)}" data-pad="${esc(b.p)}">▶ Lanjutkan upload</button>
@@ -758,39 +779,45 @@ function renderAuto() {
 
   <section class="apbox"><div class="aphead"><h3>⏰ Jadwal otomatis harian</h3>
      <label class="switch"><input type="checkbox" id="apOn" ${A.on ? 'checked' : ''}><span>${A.on ? 'AKTIF' : 'MATI'}</span></label></div>
-    <div class="aprow">Jam posting (WIB) ${A.times.map((t, i) => `<input type="time" class="apTime" data-i="${i}" value="${esc(t)}">`).join('')}
-      <span class="muted">tiap HP 1 video per jam</span></div>
     <div class="aprow">Jeda antar HP <input type="number" id="apLo" value="${esc(A.delay[0])}" min="0" style="width:56px"> – <input type="number" id="apHi" value="${esc(A.delay[1])}" min="0" style="width:56px"> menit
       <label><input type="checkbox" id="apSpin" ${A.spin ? 'checked' : ''}> acak urutan hashtag</label>
-      <label class="${A.dryRun ? 'warnlbl' : ''}"><input type="checkbox" id="apDry" ${A.dryRun ? 'checked' : ''}> Dry run (tidak menekan Post)</label>
-      <button class="btn primary" id="apSaveAuto" style="margin-left:auto">💾 Simpan jadwal</button></div>
-    <table class="aptab"><thead><tr><th>HP</th><th>Bahan</th>${A.times.map(t => `<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>
-    ${ap.plan.map(p => `<tr><td>${apLbl(p.pad)}</td><td>${p.found ? '📁 ' : '❌ '}${esc(p.folder)}</td>
-      ${p.slots.map(s => `<td>${s.video ? `<div class="vn" title="${esc(s.video.name)}">${esc(s.video.name)}</div>${slotSt(p.pad, s.time)}` : '<span class="st gagal">tidak ada video</span>'}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="9" class="muted">Belum ada HP aktif.</td></tr>`}
-    </tbody></table>
-    <div class="muted" style="font-size:12px;margin-top:6px">HP ke-1 memakai folder video 1 hari sebelum hari ini, HP ke-2 mundur 2 hari, dst. (bisa diubah di kolom "mundur" per HP). Jam bisa telat 5–20 menit (cron GitHub).</div>
-  </section>
-
-  <section class="apbox"><div class="aphead"><h3>📱 HP & akun</h3><span><button class="iconbtn" id="apAddDev">＋ Tambah HP</button> <button class="btn primary" id="apSaveDev">💾 Simpan HP</button></span></div>
-    ${ap.devices.map((d, i) => `<details class="dev" ${apOpen[d.pad] ? 'open' : ''} data-devbox="${esc(d.pad)}"><summary>
-        <b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span> ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}
-        <span class="muted">· mundur ${esc(d.offset || i + 1)} hari${d.slideTime ? ' · slide ' + esc(d.slideTime) : ''}</span>
-        <span class="st ${d.on ? 'sukses' : ''}" style="margin-left:auto">${d.on ? 'aktif' : 'mati'}</span></summary>
-      <div class="devgrid">
-        <label>Label<input type="text" data-dev="${i}" data-k="label" value="${esc(d.label || '')}"></label>
-        <label>@akun TikTok<input type="text" data-dev="${i}" data-k="name" value="${esc(d.name || '')}"></label>
-        <label>Region / bahasa<input type="text" data-dev="${i}" data-k="region" value="${esc(d.region || '')}" placeholder="ID / TH / EN"></label>
-        <label>Mundur (hari)<input type="number" data-dev="${i}" data-k="offset" value="${esc(d.offset || i + 1)}" min="0"></label>
-        <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
-        <label class="chk"><input type="checkbox" data-dev="${i}" data-k="on" ${d.on ? 'checked' : ''}> Aktif</label>
-        <label class="wide">Caption video (khusus HP ini)<textarea data-dev="${i}" data-k="capV" placeholder="Kosong = caption default">${esc(d.capV || '')}</textarea></label>
-        <label class="wide">Caption foto slide<textarea data-dev="${i}" data-k="capS">${esc(d.capS || '')}</textarea></label>
-        <label>Jam slide (kosong = mati)<input type="time" data-dev="${i}" data-k="slideTime" value="${esc(d.slideTime || '')}"></label>
-        <label>Foto ke-10 (template)<span class="tpl">${d.template ? `<img src="${BLANK}" data-drive-id="${esc(d.template)}" data-zoom alt="template">` : '<span class="muted">belum ada</span>'}
-          <label class="iconbtn">⬆ Upload<input type="file" accept="image/*" data-tpl="${i}" hidden></label></span></label>
-        <div class="wide" style="text-align:right"><button class="iconbtn" data-devdel="${i}">🗑 Hapus HP ini</button></div>
-      </div></details>`).join('')}
-    <div class="muted" style="font-size:12px;margin-top:6px">Foto slide: 9 foto acak dari folder Foto Avatar (tidak dipakai lagi oleh HP yang sama selama 3 hari) + foto template di urutan ke-10.</div>
+      <label class="${A.dryRun ? 'warnlbl' : ''}"><input type="checkbox" id="apDry" ${A.dryRun ? 'checked' : ''}> Dry run (tidak menekan Post)</label></div>
+    <div class="muted" style="font-size:12px;margin:2px 0 10px">Centang HP yang ikut otomatis. Klik nama HP untuk detail: caption, region, template slide, dan daftar posting (tambah/hapus video atau foto slide). Video ke-1, 2, 3 di folder bahan dipakai berurutan untuk posting video ke-1, 2, 3.</div>
+    ${ap.devices.map((d, i) => { const pl = planOf(d.pad), open = apOpen[d.pad]; let vn = 0; return `<div class="dev ${open ? 'open' : ''}">
+      <div class="devhead">
+        <input type="checkbox" class="big" data-dev="${i}" data-k="on" ${d.on ? 'checked' : ''} title="Ikut jadwal otomatis">
+        <button class="devname" data-devtoggle="${esc(d.pad)}"><b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span>
+          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
+        <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(pl.folder || '')}</span>
+        <div class="chips2">${apSlots(d).slice().sort((a, b) => a.time < b.time ? -1 : 1).map(s => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {};
+          return `<span class="slot ${s.on === false ? 'off' : ''}" title="${esc(ps.video ? ps.video.name : (s.type === 'slide' ? '9 foto acak + template' : 'video belum ada'))}">${s.type === 'slide' ? '🖼' : '🎬'} ${esc(s.time)}${s.type !== 'slide' && !ps.video ? ' ⚠' : ''} ${stOf(d.pad, s)}</span>`; }).join('')}</div>
+      </div>
+      ${open ? `<div class="devbody">
+        <div class="devgrid">
+          <label>Label<input type="text" data-dev="${i}" data-k="label" value="${esc(d.label || '')}"></label>
+          <label>@akun TikTok<input type="text" data-dev="${i}" data-k="name" value="${esc(d.name || '')}"></label>
+          <label>Region / bahasa<input type="text" data-dev="${i}" data-k="region" value="${esc(d.region || '')}" placeholder="ID / TH / EN"></label>
+          <label>Bahan mundur (hari)<input type="number" data-dev="${i}" data-k="offset" value="${esc(d.offset || i + 1)}" min="0"></label>
+          <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
+        </div>
+        <h4>Daftar posting harian</h4>
+        <div class="slotlist">${apSlots(d).map((s, si) => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {}; return `<div class="slotrow">
+          <input type="checkbox" data-slot="${i}" data-si="${si}" data-k="on" ${s.on === false ? '' : 'checked'} title="aktif">
+          <input type="time" data-slot="${i}" data-si="${si}" data-k="time" value="${esc(s.time)}">
+          <select data-slot="${i}" data-si="${si}" data-k="type"><option value="video" ${s.type !== 'slide' ? 'selected' : ''}>🎬 Video</option><option value="slide" ${s.type === 'slide' ? 'selected' : ''}>🖼 Foto slide</option></select>
+          <span class="muted vn2">${s.type === 'slide' ? '9 foto acak (tidak berulang 3 hari) + template' : (ps.video ? esc(ps.video.name) : '⚠ video belum ada di folder')}</span>
+          <button class="iconbtn" data-slotdel="${i}" data-si="${si}" title="Hapus dari otomatis">🗑</button></div>`; }).join('')}</div>
+        <div class="aprow"><button class="iconbtn" data-slotadd="${i}" data-type="video">＋ Posting video</button><button class="iconbtn" data-slotadd="${i}" data-type="slide">＋ Foto slide</button></div>
+        <div class="devgrid">
+          <label class="wide">Caption video (khusus HP ini)<textarea data-dev="${i}" data-k="capV" placeholder="Kosong = caption default">${esc(d.capV || '')}</textarea></label>
+          <label class="wide">Caption foto slide<textarea data-dev="${i}" data-k="capS">${esc(d.capS || '')}</textarea></label>
+          <label>Foto ke-10 (template slide)<span class="tpl">${d.template ? `<img src="${BLANK}" data-drive-id="${esc(d.template)}" data-zoom alt="template">` : '<span class="muted">belum ada</span>'}
+            <label class="iconbtn">⬆ Upload<input type="file" accept="image/*" data-tpl="${i}" hidden></label></span></label>
+          <div class="wide" style="text-align:right"><button class="iconbtn" data-devdel="${i}">🗑 Hapus HP ini</button></div>
+        </div></div>` : ''}
+    </div>`; }).join('')}
+    <div class="aprow" style="margin-top:12px"><button class="iconbtn" id="apAddDev">＋ Tambah HP</button>
+      <button class="btn primary" id="apSaveAll" style="margin-left:auto">💾 Simpan semua</button></div>
   </section>
 
   <details class="apbox" ${apOpen.manual ? 'open' : ''} data-devbox="manual"><summary><h3 style="display:inline">🚀 Posting manual (sekali kirim)</h3></summary>
@@ -798,7 +825,7 @@ function renderAuto() {
       <label class="btn" style="margin-left:auto">⬆ Upload video baru<input type="file" accept="video/*" id="apFile" hidden></label></div>
     <div class="apvids">${(videoGroups || []).filter(g => g.files.some(isVideo)).sort((a, b) => (parseFolderDate(b.folder) || 0) - (parseFolderDate(a.folder) || 0)).slice(0, 4)
       .flatMap(g => g.files.filter(isVideo).map(f => `<div class="apv ${apSel && apSel.id === f.id ? 'sel' : ''}" data-apv="${esc(f.id)}"><img src="${BLANK}" data-drive-id="${esc(f.id)}" alt=""><span>${esc(g.folder)}</span></div>`)).join('')}</div>
-    <div class="aprow" style="margin-top:10px">${ap.devices.filter(d => d.on).map(d => `<label><input type="checkbox" class="apPad" value="${esc(d.pad)}" checked> ${esc(d.label)}</label>`).join('')}
+    <div class="aprow" style="margin-top:10px">${ap.devices.map(d => `<label><input type="checkbox" class="apPad" value="${esc(d.pad)}" checked> ${esc(d.label)}</label>`).join('')}
       <label><input type="checkbox" id="apPerHp" checked> pakai caption per HP</label></div>
     <textarea id="apCap" placeholder="Caption (dipakai kalau HP belum punya caption sendiri)">${esc(capVideo())}</textarea>
     <div class="aprow"><label><input type="radio" name="apMode" value="now" checked> Sekarang</label><label><input type="radio" name="apMode" value="sched"> Jadwalkan</label>
@@ -840,8 +867,18 @@ async function onAutoClick(e) {
   const v = e.target.closest('[data-apv]');
   if (v) { for (const g of videoGroups || []) { const f = g.files.find(x => x.id === v.dataset.apv); if (f) apSel = { id:f.id, name:f.name, mime:f.mime, size:f.size, folder:g.folder }; } render(); return true; }
   if (e.target.closest('#apAddDev')) { const pad = (prompt('padCode HP VSPhone baru (lihat di aplikasi VSPhone, mis. ACP67P8509XXXXXX):') || '').trim().toUpperCase();
-    if (pad) { ap.devices.push({ pad, label:'HP ' + (ap.devices.length + 1), on:true, offset:ap.devices.length + 1 }); apOpen[pad] = true; render(); toast('Isi data HP lalu klik 💾 Simpan HP', 4000); } return true; }
+    if (pad) { ap.devices.push({ pad, label:'HP ' + (ap.devices.length + 1), on:true, offset:ap.devices.length + 1 }); apOpen[pad] = true; render(); toast('Isi data HP lalu klik 💾 Simpan semua', 4000); } return true; }
   const dd = e.target.closest('[data-devdel]'); if (dd) { if (confirm('Hapus HP ini dari daftar?')) { ap.devices.splice(+dd.dataset.devdel, 1); render(); } return true; }
+  const tg = e.target.closest('[data-devtoggle]'); if (tg) { apOpen[tg.dataset.devtoggle] = !apOpen[tg.dataset.devtoggle]; render(); return true; }
+  const sa = e.target.closest('[data-slotadd]'); if (sa) { const d = ap.devices[+sa.dataset.slotadd]; apSlots(d).push({ time: sa.dataset.type === 'slide' ? '19:00' : '20:00', type: sa.dataset.type, on:true }); render(); toast('Atur jamnya lalu 💾 Simpan semua', 3000); return true; }
+  const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); render(); return true; }
+  if (e.target.closest('#apSaveAll')) {
+    const auto = { on:$('apOn').checked, delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked };
+    if (auto.on && !auto.dryRun && !confirm('Jadwal otomatis akan POSTING SUNGGUHAN setiap hari. Lanjut?')) return true;
+    ap.devices.forEach(apSlots);
+    Promise.all([apCall({ action:'vs_devices_set', devices:ap.devices }), apCall({ action:'vs_auto_set', auto })]).then(() => { toast('✓ Tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000));
+    return true;
+  }
   if (e.target.closest('#apSaveDev')) { apCall({ action:'vs_devices_set', devices:ap.devices }).then(() => { toast('✓ HP tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000)); return true; }
   if (e.target.closest('#apSaveAuto')) {
     const auto = { on:$('apOn').checked, times:[...document.querySelectorAll('.apTime')].map(x => x.value).filter(Boolean), delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked };
@@ -1135,6 +1172,7 @@ $('main').addEventListener('change', e => {
   if (tab !== 'auto' || !ap) return;
   if (e.target.id === 'apFile' && e.target.files[0]) { apUpload(e.target.files[0]); return; }
   if (e.target.dataset.tpl !== undefined && e.target.files[0]) { apTemplate(+e.target.dataset.tpl, e.target.files[0]); return; }
+  const sl = e.target.closest('[data-slot]'); if (sl) { const x = apSlots(ap.devices[+sl.dataset.slot])[+sl.dataset.si]; const k = sl.dataset.k; x[k] = k === 'on' ? sl.checked : sl.value; if (k === 'type') render(); return; }
   const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = k === 'on' ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); }
   if (e.target.id === 'apOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
 });

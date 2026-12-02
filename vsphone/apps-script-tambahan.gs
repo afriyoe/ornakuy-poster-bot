@@ -39,17 +39,31 @@ function vsFolderName_(offset) {
   return Number(Utilities.formatDate(d, TZ, 'd')) + ' ' + BULAN[Number(Utilities.formatDate(d, TZ, 'M')) - 1] + ' ' + Utilities.formatDate(d, TZ, 'yyyy');
 }
 
-/** Rencana hari ini: tiap HP → folder bahan (mundur sesuai urutan/offset) → video ke-slot. */
+/** Daftar posting harian per HP: [{time:'09:00', type:'video'|'slide', on:true}] (default 3 video). */
+function vsSlots_(d) {
+  let sl = d.slots;
+  if (!sl || !sl.length) {
+    sl = vsAuto_().times.map(function (t) { return { time: t, type: 'video', on: true }; });
+    if (d.slideTime) sl.push({ time: d.slideTime, type: 'slide', on: true });
+  }
+  return sl.filter(function (x) { return x && x.time; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; });
+}
+
+/** Rencana hari ini per HP: folder bahan (mundur sesuai urutan/offset) → video ke-n untuk posting video ke-n. */
 function vsPlan_(groups) {
   groups = groups || listVideos_();
-  const auto = vsAuto_();
-  return vsDevices_().filter(function (d) { return d.on; }).map(function (d, i) {
+  return vsDevices_().map(function (d, i) {
     const off = Number(d.offset) || (i + 1);
     const fname = vsFolderName_(off);
     const g = groups.filter(function (x) { return x.folder.toLowerCase() === fname.toLowerCase(); })[0];
     const vids = g ? g.files.filter(function (f) { return f.mime.indexOf('video/') === 0; }) : [];
-    return { pad: d.pad, label: d.label, folder: fname, found: !!g,
-      slots: auto.times.map(function (t, k) { const v = vids[k]; return { time: t, video: v ? { id: v.id, name: v.name, mime: v.mime, size: v.size, folder: fname } : null }; }) };
+    let n = 0;
+    return { pad: d.pad, label: d.label, on: !!d.on, folder: fname, found: !!g,
+      slots: vsSlots_(d).map(function (s) {
+        const o = { time: s.time, type: s.type, on: s.on !== false };
+        if (s.type !== 'slide') { const v = vids[n++]; o.video = v ? { id: v.id, name: v.name, mime: v.mime, size: v.size, folder: fname } : null; }
+        return o;
+      }) };
   });
 }
 
@@ -66,39 +80,43 @@ function vsPickPhotos_(pad, n) {
 
 function vsNewId_() { return Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10); }
 
-/** Buat job jadwal otomatis yang sudah waktunya (dipanggil dari vs_due). */
+/** Buat job jadwal otomatis yang sudah waktunya (dipanggil dari vs_due). Video di jam yang sama digabung 1 job (jeda antar HP). */
 function vsAutoJobs_() {
   const auto = vsAuto_(); const now = new Date(); const day = vsDay_(now); const hm = vsHM_(now);
   const made = [];
   if (!auto.on) return made;
   const due = function (t) { return hm >= t && hm < (('0' + (Number(t.slice(0, 2)) + 3)).slice(-2) + t.slice(2)); }; // jendela 3 jam
-  auto.times.forEach(function (t, k) {
-    const key = 'vsa_' + day + '_' + k;
-    if (!due(t) || vsProps_().getProperty(key)) return;
-    vsProps_().setProperty(key, '1');
-    const plan = vsPlan_(); const devs = vsDevices_(); const items = {}; const pads = [];
-    plan.forEach(function (p) {
-      const d = devs.filter(function (x) { return x.pad === p.pad; })[0] || {};
-      const v = p.slots[k] && p.slots[k].video;
-      pads.push(p.pad);
-      items[p.pad] = v ? { status: 'pending', video: v, caption: d.capV || auto.capV || '' }
-                       : { status: 'gagal', reason: 'Bahan tidak ada: folder ' + p.folder + ' video ke-' + (k + 1) };
+  const devs = vsDevices_(); const plan = vsPlan_(); const byTime = {};
+  plan.forEach(function (p) {
+    if (!p.on) return;
+    const d = devs.filter(function (x) { return x.pad === p.pad; })[0] || {};
+    p.slots.forEach(function (s) {
+      if (!s.on || !due(s.time)) return;
+      if (s.type === 'slide') {
+        const key = 'vss_' + day + '_' + p.pad + '_' + s.time;
+        if (vsProps_().getProperty(key)) return;
+        vsProps_().setProperty(key, '1');
+        const photos = vsPickPhotos_(p.pad, 9);
+        const it = { status: 'pending', photos: photos, template: d.template || '', caption: d.capS || auto.capS || '' };
+        if (photos.length < 9) { it.status = 'gagal'; it.reason = 'Foto kurang (' + photos.length + '/9) setelah aturan 3 hari'; }
+        const items = {}; items[p.pad] = it;
+        const job = { id: vsNewId_(), created: Date.now(), when: Date.now(), type: 'slide', auto: true, slot: s.time, pads: [p.pad], items: items,
+          dryRun: !!auto.dryRun, delay: [0, 0], spin: !!auto.spin, status: 'queued', caption: '' };
+        vsPut_(job); made.push({ id: job.id });
+      } else {
+        const key = 'vsa_' + day + '_' + p.pad + '_' + s.time;
+        if (vsProps_().getProperty(key)) return;
+        vsProps_().setProperty(key, '1');
+        (byTime[s.time] = byTime[s.time] || []).push({ pad: p.pad, item: s.video
+          ? { status: 'pending', video: s.video, caption: d.capV || auto.capV || '' }
+          : { status: 'gagal', reason: 'Bahan tidak ada di folder ' + p.folder } });
+      }
     });
-    if (!pads.length) return;
+  });
+  Object.keys(byTime).forEach(function (t) {
+    const items = {}; const pads = byTime[t].map(function (x) { items[x.pad] = x.item; return x.pad; });
     const job = { id: vsNewId_(), created: Date.now(), when: Date.now(), type: 'video', auto: true, slot: t, pads: pads, items: items,
       dryRun: !!auto.dryRun, delay: auto.delay, spin: !!auto.spin, status: 'queued', caption: '' };
-    vsPut_(job); made.push({ id: job.id });
-  });
-  vsDevices_().forEach(function (d) { // foto slide per HP
-    if (!d.on || !d.slideTime) return;
-    const key = 'vss_' + day + '_' + d.pad;
-    if (!due(d.slideTime) || vsProps_().getProperty(key)) return;
-    vsProps_().setProperty(key, '1');
-    const photos = vsPickPhotos_(d.pad, 9);
-    const it = { status: 'pending', photos: photos, template: d.template || '', caption: d.capS || auto.capS || '' };
-    if (photos.length < 9) { it.status = 'gagal'; it.reason = 'Foto kurang (' + photos.length + '/9) setelah aturan 3 hari'; }
-    const job = { id: vsNewId_(), created: Date.now(), when: Date.now(), type: 'slide', auto: true, slot: d.slideTime, pads: [d.pad],
-      items: (function () { const o = {}; o[d.pad] = it; return o; })(), dryRun: !!auto.dryRun, delay: [0, 0], spin: !!auto.spin, status: 'queued', caption: '' };
     vsPut_(job); made.push({ id: job.id });
   });
   return made;
