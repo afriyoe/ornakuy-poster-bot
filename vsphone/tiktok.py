@@ -397,11 +397,16 @@ class TikTokPoster:
         self.log("5. Isi caption…")
         nodes = self.dump()
         field = self.find(nodes, T_CAPTION_HINT) or next((n for n in nodes if "EditText" in n.cls), None)
-        if not field:
+        if field:
+            self.tap_node(field)
+        elif any(n.text in ("Preview", "Pratonton", "Pratinjau") for n in nodes):
+            # halaman posting foto (Android 10): kolom deskripsi tidak muncul di dump → tap posisi
+            self.log("   kolom deskripsi tap posisi (halaman foto)")
+            self.tap(self.w * 0.45, self.h * 0.36)
+        else:
             self.save_dump(nodes, "caption")
             self.shot("gagal_caption")
             raise StepError("Kolom caption tidak ditemukan")
-        self.tap_node(field)
         time.sleep(1)
         self.vs.input_text(self.pad, caption.rstrip() + " ")  # spasi di akhir menutup saran hashtag
         time.sleep(3)
