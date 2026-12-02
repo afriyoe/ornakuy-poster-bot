@@ -3,10 +3,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from client import VSPhone
 vs = VSPhone(provider=os.environ.get("PROVIDER") or "vsphone")
 pad = os.environ["PAD"]
-P = "com.ss.android.ugc.trill"
-def sh(c): 
-    out = vs.shell(pad, c); print("$", c[:120]); print(out[:3000]); print()
-sh(f"ls /data/data/ | grep -E 'trill|musically'")
-sh(f"cd /data/data/{P} && find . -type f -mmin -150 -size -3000k 2>/dev/null | grep -v -E 'cache/|/code_cache|\\.so$' | head -60")
-sh(f"cd /data/data/{P} && grep -rlE 'aweme_id|item_id' --include=*.xml shared_prefs 2>/dev/null | head; grep -rhoE '\"?(aweme_id|item_id|awemeId)\"?[:=\" ]+7[0-9]{{18}}' shared_prefs databases files 2>/dev/null | sort | uniq -c | sort -rn | head -20")
-sh(f"cd /data/data/{P} && ls databases | head -80")
+def sh(c):
+    try: out = vs.shell(pad, c, timeout=60)
+    except Exception as e: out = f"ERR {e}"
+    print("$", c[:140]); print(out[:1500]); print()
+sh("which curl wget toybox busybox; ls /system/bin | grep -iE 'curl|wget|nc$' ")
+sh("curl -s -m 20 -A 'Mozilla/5.0' 'https://www.tikwm.com/api/user/posts?unique_id=dropfit.roblox&count=2' | head -c 700")
+sh("curl -s -m 20 -A 'Mozilla/5.0' 'https://www.tiktok.com/oembed?url=https://www.tiktok.com/@dropfit.roblox' | head -c 400")
