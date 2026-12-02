@@ -111,8 +111,20 @@ class TikTokPoster:
 
     def dump(self, tries=4):
         for i in range(tries):
-            out = self.sh(DUMP_CMD)
-            self.log(f"   (dump {len(out)} karakter, {out.count(chr(10))} baris)")
+            # output perintah dibatasi ± 2 KB → simpan ke file lalu baca per potongan
+            size_out = self.sh("(" + DUMP_CMD + ") > /sdcard/ui.txt; wc -c < /sdcard/ui.txt")
+            try:
+                size = int(size_out.strip().split()[-1])
+            except Exception:
+                size = 0
+            out, pos = "", 0
+            while pos < size and pos < 40000:
+                chunk = self.sh(f"tail -c +{pos + 1} /sdcard/ui.txt | head -c 1500")
+                if not chunk:
+                    break
+                out += chunk
+                pos += 1500
+            self.log(f"   (dump {size} byte, {out.count(chr(10))} baris)")
             nodes = []
             for line in out.splitlines():
                 parts = line.split("|")
@@ -394,10 +406,16 @@ class TikTokPoster:
         self.tap_node(sorted(tiles, key=lambda n: (n.y1, n.x1))[0])
         time.sleep(5)
         nodes = self.dump()
+        if self.dismiss_popups(nodes):
+            nodes = self.dump()
         sh = self.find([n for n in nodes if n.x1 > self.w * 0.75], ["Kongsi", "Share", "Bagikan"])
         self.tap(*(sh.center if sh else (self.w * 0.92, self.h * 0.80)))
         time.sleep(3)
         nodes = self.dump()
+        if self.dismiss_popups(nodes):
+            self.tap(*(sh.center if sh else (self.w * 0.92, self.h * 0.80)))
+            time.sleep(3)
+            nodes = self.dump()
         cp = self.find(nodes, ["Salin pautan", "Copy link", "Salin tautan", "Salin link", "Salin"])
         if not cp:
             self.save_dump(nodes, "bagikan")
