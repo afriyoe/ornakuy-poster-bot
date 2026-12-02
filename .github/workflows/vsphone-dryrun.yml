@@ -6,6 +6,10 @@ on:
       pad_code:
         description: "padCode HP"
         required: true
+      provider:
+        description: "vsphone / vmos"
+        required: false
+        default: vsphone
       video_url:
         description: "Link video (kosongkan = pakai video terbaru di Drive Konten Roblox)"
         required: false
@@ -45,6 +49,7 @@ jobs:
           VMOS_AK: ${{ secrets.VMOS_AK }}
           VMOS_SK: ${{ secrets.VMOS_SK }}
           PAD: ${{ inputs.pad_code }}
+          PROVIDER: ${{ inputs.provider }}
           VIDEO_URL: ${{ inputs.video_url }}
           CAPTION: ${{ inputs.caption }}
           DRY_RUN: ${{ inputs.dry_run }}

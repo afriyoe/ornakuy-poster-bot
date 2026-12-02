@@ -22,14 +22,14 @@ PKG = os.environ.get("TIKTOK_PKG", "")
 DCIM = "/sdcard/DCIM/Camera/"
 
 # Kata kunci tombol (Bahasa Indonesia + English sebagai cadangan)
-T_CREATE = ["Create", "Buat", "Posting video", "Record video"]
-T_UPLOAD = ["Upload", "Unggah", "Gallery", "Galeri"]
-T_NEXT = ["Next", "Berikutnya", "Selanjutnya"]
-T_POST = ["Post", "Posting", "Post now", "Unggah sekarang"]
-T_CAPTION_HINT = ["Tambahkan deskripsi", "Jelaskan", "deskripsi", "Add description", "Describe", "caption"]
+T_CREATE = ["Create", "Buat", "Cipta", "Posting video", "Record video"]
+T_UPLOAD = ["Upload", "Unggah", "Muat naik", "Gallery", "Galeri"]
+T_NEXT = ["Next", "Berikutnya", "Selanjutnya", "Seterusnya", "Teruskan"]
+T_POST = ["Post", "Posting", "Siarkan", "Hantar", "Post now", "Unggah sekarang"]
+T_CAPTION_HINT = ["Tambahkan deskripsi", "Tambah penerangan", "Tambahkan keterangan", "penerangan", "Jelaskan", "deskripsi", "Add description", "Describe", "caption"]
 # Popup umum yang aman ditutup / disetujui
 T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
-           "Tidak sekarang", "Not now", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
+           "Tidak sekarang", "Not now", "Benarkan", "BENARKAN", "Bukan sekarang", "Langkau", "Faham", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
            "Mengerti", "Oke", "OK", "Got it", "Tolak", "Decline", "Batalkan pembaruan"]  # JANGAN "Close": itu tombol X editor
 
 
@@ -269,7 +269,7 @@ class TikTokPoster:
                 self.log(f"   TikTok tidak di depan setelah share: {self.focus().strip()[:120]}")
             nodes = self.dump()
             for _ in range(5):
-                share = self.find(nodes, ["Share on TikTok", "Bagikan ke TikTok"])
+                share = self.find(nodes, ["Share on TikTok", "Bagikan ke TikTok", "Kongsi ke TikTok", "Kongsi di TikTok"])
                 vbtn = self.find(nodes, ["Video", "Photo", "Photos", "Foto", "Post", "Posting"], exact=True)
                 if share and vbtn:  # lembar "Share on TikTok" → pilih Video/Photo (bukan Message)
                     self.log(f"   pilih: Share on TikTok → {vbtn.label()}")

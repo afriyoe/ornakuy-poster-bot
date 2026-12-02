@@ -18,7 +18,7 @@ fast = os.environ.get("FAST", "true").lower() != "false"
 if not url and fast:
     from client import VSPhone as _V
     from tiktok import DCIM
-    _out = _V().shell(pad, f"ls -t {DCIM}orna_* 2>/dev/null | head -1").strip()
+    _out = _V(provider=os.environ.get("PROVIDER") or "vsphone").shell(pad, f"ls -t {DCIM}orna_* 2>/dev/null | head -1").strip()
     if _out.startswith("/"):
         print("Tes cepat: video sudah ada di HP, tidak download dari Drive")
 if not url and not (fast and _out.startswith("/")):  # pakai video terbaru dari Drive (folder Konten Roblox)
@@ -35,7 +35,7 @@ def _timeout(*_):
     raise TimeoutError("lebih dari 15 menit, dihentikan")
 signal.signal(signal.SIGALRM, _timeout)
 signal.alarm(15 * 60)
-p = TikTokPoster(VSPhone(), pad, "out")
+p = TikTokPoster(VSPhone(provider=os.environ.get("PROVIDER") or "vsphone"), pad, "out")
 print(f"HP {pad} · layar {p.w}x{p.h} · {'DRY RUN' if dry else 'POSTING SUNGGUHAN'}")
 try:
     ext = os.path.splitext(url.split("?")[0])[1].lower()
