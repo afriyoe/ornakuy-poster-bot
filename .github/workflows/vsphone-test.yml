@@ -6,6 +6,9 @@ on:
       pad_code:
         description: "padCode 1 HP untuk tes perintah ADB (boleh kosong)"
         required: false
+      probe:
+        description: "isi 1 untuk cek kemampuan HP (debug)"
+        required: false
       provider:
         description: "vsphone / vmos"
         required: false
@@ -32,4 +35,6 @@ jobs:
           VMOS_SK: ${{ secrets.VMOS_SK }}
           TEST_PAD: ${{ inputs.pad_code }}
           PROVIDER: ${{ inputs.provider }}
-        run: python vsphone/test_api.py
+          PAD: ${{ inputs.pad_code }}
+          PROBE: ${{ inputs.probe }}
+        run: if [ -n "$PROBE" ]; then python vsphone/probe.py; else python vsphone/test_api.py; fi
