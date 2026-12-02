@@ -89,6 +89,14 @@ def notify(job, pad, status, reason="", files=(), label=""):
         print("   (gagal kirim ke Discord:", e, ")")
 
 
+def dev_name(file_id, name, kind):
+    """Nama file tetap di HP per file Drive → bisa disiapkan duluan (jam 03:00) dan dipakai lagi."""
+    if kind == "photo":
+        return f"orna_p_{file_id[:16]}.jpg"
+    ext = os.path.splitext(name or "")[1].lower() or ".mp4"
+    return f"orna_v_{file_id[:16]}{ext}"
+
+
 class Media:
     """Unduh file Drive sekali, taruh sementara di GitHub Release → URL publik untuk VSPhone."""
 
@@ -167,16 +175,26 @@ def run_job(job_id, only_pad=None, media=None):
                     vs = clients.get(pv) or clients.setdefault(pv, VSPhone(provider=pv))
                     p = TikTokPoster(vs, pad, out)
                     p.on_status = lambda s, pad=pad: update(job_id, pad, status=s)
-                    if attempt == 0 and time.time() * 1000 - bot_touch.get(pad, 0) > 6 * 60000:
+                    if kind != "prefetch" and attempt == 0 and time.time() * 1000 - bot_touch.get(pad, 0) > 6 * 60000:
                         p.check_idle()  # HP sedang dibuka orang? → minta ditutup dulu (dilewati kalau bot baru saja memakainya)
+                    if kind == "prefetch":
+                        n = 0
+                        for f in it.get("files") or []:
+                            name = dev_name(f["id"], f.get("name"), f["kind"])
+                            p.ensure_file(name, lambda f=f: media.url(f["id"], f.get("name") or "foto.jpg")[0])
+                            n += 1
+                        update(job_id, pad, status="sukses", reason=f"{n} file siap di HP")
+                        print(f"✓ {pad}: {n} file disiapkan")
+                        done_one = True
+                        break
                     if kind == "slide":
                         ids = list(it.get("photos") or []) + ([it["template"]] if it.get("template") else [])
-                        urls = [media.url(i, "foto.jpg") for i in ids]
-                        res = p.post_slides(urls, caption, dry_run=job.get("dryRun", True), tag=job_id)
+                        files = [(dev_name(i, None, "photo"), (lambda i=i: media.url(i, "foto.jpg")[0])) for i in ids]
+                        res = p.post_slides(files, caption, dry_run=job.get("dryRun", True))
                     else:
                         v = it.get("video") or job["video"]
-                        url, ext = media.url(v["id"], v.get("name"))
-                        res = p.post(url, caption, dry_run=job.get("dryRun", True), file_name=f"orna_{job_id}{ext}")
+                        res = p.post(None, caption, dry_run=job.get("dryRun", True), file_name=dev_name(v["id"], v.get("name"), "video"),
+                                     url_fn=lambda v=v: media.url(v["id"], v.get("name"))[0])
                     update(job_id, pad, status="sukses", shots=send_shots(job_id, pad, p.shots),
                            reason="dry run: berhenti sebelum Post" if res == "dry_run_ok" else "")
                     print(f"✓ {pad}: {res}")

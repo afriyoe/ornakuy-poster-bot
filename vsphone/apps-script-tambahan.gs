@@ -114,7 +114,9 @@ function vsAutoJobs_() {
         const key = 'vss_' + day + '_' + p.pad + '_' + s.time;
         if (vsProps_().getProperty(key)) return;
         vsProps_().setProperty(key, '1');
-        const photos = vsPickPhotos_(p.pad, 9);
+        const preKey = 'vs_pre_' + day + '_' + p.pad + '_' + s.time;
+        const photos = vsJ_(preKey, null) || vsPickPhotos_(p.pad, 9);
+        vsProps_().deleteProperty(preKey);
         const it = { status: 'pending', photos: photos, template: d.template || '', caption: d.capS || auto.capS || '' };
         if (photos.length < 9) { it.status = 'gagal'; it.reason = 'Foto kurang (' + photos.length + '/9) setelah aturan 3 hari'; }
         const items = {}; items[p.pad] = it;
@@ -140,8 +142,37 @@ function vsAutoJobs_() {
   return made;
 }
 
+/** Jam 03:00: siapkan bahan hari ini di tiap HP (video + foto slide yang sudah dipilih). */
+function vsPrefetchJob_() {
+  const auto = vsAuto_(); if (!auto.on) return;
+  const now = new Date(); const day = vsDay_(now); const hm = vsHM_(now);
+  const at = auto.prefetchTime || '03:00';
+  if (hm < at || vsProps_().getProperty('vsp_' + day)) return;
+  vsProps_().setProperty('vsp_' + day, '1');
+  const devs = vsDevices_(); const items = {}; const pads = [];
+  vsPlan_().forEach(function (p) {
+    if (!p.on) return;
+    const d = devs.filter(function (x) { return x.pad === p.pad; })[0] || {};
+    const files = [];
+    p.slots.forEach(function (s) {
+      if (!s.on || s.time <= hm) return; // jadwal yang sudah lewat tidak perlu disiapkan
+      if (s.type === 'slide') {
+        const photos = vsPickPhotos_(p.pad, 9);
+        vsSet_('vs_pre_' + day + '_' + p.pad + '_' + s.time, photos);
+        photos.concat(d.template ? [d.template] : []).forEach(function (id) { files.push({ id: id, kind: 'photo' }); });
+      } else if (s.video) files.push({ id: s.video.id, name: s.video.name, kind: 'video' });
+    });
+    if (!files.length) return;
+    pads.push(p.pad); items[p.pad] = { status: 'pending', files: files };
+  });
+  if (!pads.length) return;
+  vsPut_({ id: vsNewId_(), created: Date.now(), when: Date.now(), type: 'prefetch', auto: true, slot: at, pads: pads, items: items,
+    dryRun: false, delay: [0, 0], status: 'queued', caption: '' });
+}
+
 /** Kumpulkan pekerjaan yang sudah waktunya → job berstatus 'queued'. Kembalikan id job queued. */
 function vsCollect_() {
+  vsPrefetchJob_();
   vsAutoJobs_();
   const ids = [];
   vsJobs_().forEach(function (j) {

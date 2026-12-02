@@ -350,12 +350,26 @@ class TikTokPoster:
             time.sleep(1.5)
         self.shot("caption")
 
+    def has_file(self, name):
+        out = self.sh(f"ls -l '{DCIM}{name}' 2>/dev/null")
+        m = re.match(r"-\S+\s+\S+\s+\S+\s+\S+\s+(\d+)", out.strip())
+        return bool(m and int(m.group(1)) > 0)
+
+    def ensure_file(self, name, url_fn):
+        """Pakai file yang sudah disiapkan (download jam 03:00) kalau ada; kalau belum, upload sekarang."""
+        if self.has_file(name):
+            self.log(f"   sudah ada di HP: {name}")
+            return DCIM + name
+        return self.upload_video(url_fn(), name)
+
     def existing_video(self):
         """Video bot yang sudah ada di HP (untuk tes cepat tanpa upload ulang)."""
         out = self.sh(f"ls -t {DCIM}orna_* 2>/dev/null | head -1").strip()
         return out if out.startswith("/") else None
 
-    def post(self, video_url, caption, dry_run=True, file_name=None, reuse=False):
+    def post(self, video_url, caption, dry_run=True, file_name=None, reuse=False, url_fn=None):
+        if url_fn and file_name:
+            return self._publish(self.ensure_file(file_name, url_fn), caption, dry_run, keep=True)
         path = self.existing_video() if reuse else None
         if path:
             self.log(f"1-2. Pakai video yang sudah ada di HP: {path}")
@@ -366,14 +380,13 @@ class TikTokPoster:
             path = self.upload_video(video_url, file_name)
         return self._publish(path, caption, dry_run, keep=reuse)
 
-    def post_slides(self, urls, caption, dry_run=True, tag="s"):
-        """Foto slide: 9 foto acak + 1 template → DCIM → share ke TikTok sebagai postingan foto."""
+    def post_slides(self, files, caption, dry_run=True):
+        """Foto slide: [(nama_file, url_fn)] 9 foto acak + template → DCIM → share ke TikTok sebagai postingan foto."""
         paths = []
-        for i, u in enumerate(urls):
-            ext = ".png" if u.lower().endswith(".png") else ".jpg"
-            self.log(f"   foto {i + 1}/{len(urls)}")
-            paths.append(self.upload_video(u, f"orna_s{tag}_{i:02d}{ext}"))
-        return self._publish(paths, caption, dry_run, keep=False)
+        for i, (name, fn) in enumerate(files):
+            self.log(f"   foto {i + 1}/{len(files)}")
+            paths.append(self.ensure_file(name, fn))
+        return self._publish(paths, caption, dry_run, keep=True)
 
     def _publish(self, path, caption, dry_run, keep=False):
         posted = False
