@@ -130,8 +130,14 @@ def run_job(job_id, only_pad=None, media=None):
     kind = job.get("type", "video")
     pads = [only_pad] if only_pad else job["pads"]
     print(f"Job {job_id} ({kind}{' · ' + job['slot'] if job.get('slot') else ''}) → {len(pads)} HP · {'DRY RUN' if job.get('dryRun') else 'POSTING'}")
+    bot_touch = {}  # kapan bot terakhir memakai tiap HP (supaya sentuhan bot sendiri tidak dianggap "HP dipakai")
     try:
-        labels = {d["pad"]: (d.get("label") or d["pad"]) + (" " + d["name"] if d.get("name") else "") for d in drive({"action": "vs_state"}).get("devices", [])}
+        st = drive({"action": "vs_state"})
+        labels = {d["pad"]: (d.get("label") or d["pad"]) + (" " + d["name"] if d.get("name") else "") for d in st.get("devices", [])}
+        for jj in st.get("jobs", []):
+            for pp, ii in (jj.get("items") or {}).items():
+                if ii.get("status") in ("sukses", "gagal", "uploading", "posting") and ii.get("t"):
+                    bot_touch[pp] = max(bot_touch.get(pp, 0), ii["t"])
     except Exception:
         labels = {}
     vs = VSPhone()
@@ -158,8 +164,8 @@ def run_job(job_id, only_pad=None, media=None):
                     update(job_id, pad, status="uploading", reason=f"percobaan {attempt + 1}" if attempt else "")
                     p = TikTokPoster(vs, pad, out)
                     p.on_status = lambda s, pad=pad: update(job_id, pad, status=s)
-                    if attempt == 0:
-                        p.check_idle()  # HP sedang dibuka orang? → minta ditutup dulu
+                    if attempt == 0 and time.time() * 1000 - bot_touch.get(pad, 0) > 6 * 60000:
+                        p.check_idle()  # HP sedang dibuka orang? → minta ditutup dulu (dilewati kalau bot baru saja memakainya)
                     if kind == "slide":
                         ids = list(it.get("photos") or []) + ([it["template"]] if it.get("template") else [])
                         urls = [media.url(i, "foto.jpg") for i in ids]
