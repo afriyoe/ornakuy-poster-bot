@@ -257,6 +257,24 @@ class TikTokPoster:
             self.log(f"   TikTok belum terbuka (coba {i + 1}): {self.focus().strip()[:120]}")
         raise StepError("TikTok tidak mau terbuka")
 
+    HELPER_URL = "https://raw.githubusercontent.com/afriyoe/ornakuy-poster-bot/main/vsphone/sharehelper/orna_share.dex"
+    HELPER = "/data/local/tmp/orna_share.dex"
+
+    def ensure_helper(self):
+        """Pasang share helper (dex) di HP sekali saja."""
+        if "orna_share" in self.sh(f"ls {self.HELPER} 2>/dev/null"):
+            return self.HELPER
+        self.log("   pasang share helper di HP…")
+        self.vs.upload_url([self.pad], self.HELPER_URL + "?t=" + str(int(time.time())), "orna_share.dex", "/Download/")
+        for _ in range(40):
+            time.sleep(3)
+            found = self.sh("ls -t /sdcard/Download/ 2>/dev/null | grep -m1 orna_share").strip()
+            if found:
+                self.sh(f"cp '/sdcard/Download/{found}' {self.HELPER}; chmod 644 {self.HELPER}; rm -f /sdcard/Download/orna_share*")
+                if "orna_share" in self.sh(f"ls {self.HELPER} 2>/dev/null"):
+                    return self.HELPER
+        raise StepError("Share helper gagal dipasang di HP")
+
     def check_idle(self, minutes=1.5):
         out = self.sh("cat /proc/uptime; dumpsys power | grep -m1 mLastUserActivityTime")
         try:
@@ -291,9 +309,10 @@ class TikTokPoster:
             mime = "image/*" if kind == "images" else "video/*"
             if len(uris) == 1:
                 extra = f"-a android.intent.action.SEND --eu android.intent.extra.STREAM '{uris[0]}'"
-            else:
-                extra = f"-a android.intent.action.SEND_MULTIPLE --eual android.intent.extra.STREAM '{','.join(uris)}'"
-            share_cmd = f"am start -W {extra} -t '{mime}' --grant-read-uri-permission -p {PKG} 2>&1 | head -5"
+                share_cmd = f"am start -W {extra} -t '{mime}' --grant-read-uri-permission -p {PKG} 2>&1 | head -5"
+            else:  # carousel: `am` tidak bisa kirim daftar Uri → pakai program kecil (share helper)
+                helper = self.ensure_helper()
+                share_cmd = (f"CLASSPATH={helper} app_process /system/bin ShareHelper {PKG} '{mime}' '{','.join(uris)}' 2>&1 | tail -3")
             out = self.sh(share_cmd)
             self.log(f"   share: {' '.join(out.split())[:160]}")
             time.sleep(10)
