@@ -749,7 +749,7 @@ async function combinedBlob(o) {
 }
 
 // ---- Auto Post VSPhone ----
-let ap = null, apSel = null, apBusy = false, apTimer = null, apOpen = {};
+let ap = null, apSel = null, apBusy = false, apTimer = null, apOpen = {}, apDirty = false;
 const AP_ST = { pending:'⏳ menunggu', uploading:'⬆ upload', posting:'📱 posting', sukses:'✓ sukses', gagal:'✗ gagal', hp_dipakai:'⚠ HP dipakai',
   scheduled:'🗓 terjadwal', queued:'⏳ antre', running:'▶ berjalan', done:'selesai', menunggu:'⚠ menunggu kamu', cancelled:'dibatalkan' };
 const apCall = b => drive(b);
@@ -767,7 +767,7 @@ function apSlots(d) {
 function renderAuto() {
   if (!cfg().url) { $('main').innerHTML = '<div class="empty">Sambungkan Drive dulu di ⚙ Pengaturan.</div>'; return; }
   if (!ap) { $('main').innerHTML = '<div class="empty">Memuat Auto Post…</div>'; apLoad(); return; }
-  clearTimeout(apTimer); apTimer = setTimeout(() => { if (tab === 'auto' && !document.activeElement.closest('.apbox')) apLoad(); }, 30000);
+  clearTimeout(apTimer); apTimer = setTimeout(() => { if (tab === 'auto' && !apDirty && !document.activeElement.closest('.apbox')) apLoad(); }, 30000);
   const A = ap.auto, today = new Date().toDateString();
   const busy = []; ap.jobs.forEach(j => (j.pads || []).forEach(p => { if ((j.items[p] || {}).status === 'hp_dipakai') busy.push({ j, p }); }));
   const todays = ap.jobs.filter(j => j.auto && new Date(j.created).toDateString() === today);
@@ -819,7 +819,7 @@ function renderAuto() {
         </div></div>` : ''}
     </div>`; }).join('')}
     <div class="aprow" style="margin-top:12px"><button class="iconbtn" id="apAddDev">＋ Tambah HP</button>
-      <button class="btn primary" id="apSaveAll" style="margin-left:auto">💾 Simpan semua</button></div>
+      ${apDirty ? '<span class="warnlbl" style="margin-left:auto">● ada perubahan belum disimpan</span>' : ''}<button class="btn primary" id="apSaveAll" style="${apDirty ? '' : 'margin-left:auto'}">💾 Simpan semua</button></div>
   </section>
 
   <details class="apbox" ${apOpen.manual ? 'open' : ''} data-devbox="manual"><summary><h3 style="display:inline">🚀 Posting manual (sekali kirim)</h3></summary>
@@ -873,13 +873,13 @@ async function onAutoClick(e) {
   const dd = e.target.closest('[data-devdel]'); if (dd) { if (confirm('Hapus HP ini dari daftar?')) { ap.devices.splice(+dd.dataset.devdel, 1); render(); } return true; }
   const hd = e.target.closest('.devhead'); if (hd && !e.target.closest('input,button,select') ) { const t = hd.querySelector('[data-devtoggle]'); if (t) { apOpen[t.dataset.devtoggle] = !apOpen[t.dataset.devtoggle]; render(); return true; } }
   const tg = e.target.closest('[data-devtoggle]'); if (tg) { apOpen[tg.dataset.devtoggle] = !apOpen[tg.dataset.devtoggle]; render(); return true; }
-  const sa = e.target.closest('[data-slotadd]'); if (sa) { const d = ap.devices[+sa.dataset.slotadd]; apSlots(d).push({ time: sa.dataset.type === 'slide' ? '19:00' : '20:00', type: sa.dataset.type, on:true }); render(); toast('Atur jamnya lalu 💾 Simpan semua', 3000); return true; }
-  const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); render(); return true; }
+  const sa = e.target.closest('[data-slotadd]'); if (sa) { const d = ap.devices[+sa.dataset.slotadd]; apSlots(d).push({ time: sa.dataset.type === 'slide' ? '19:00' : '20:00', type: sa.dataset.type, on:true }); apDirty = true; render(); toast('Atur jamnya lalu 💾 Simpan semua', 3000); return true; }
+  const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); apDirty = true; render(); return true; }
   if (e.target.closest('#apSaveAll')) {
     const auto = { on:$('apOn').checked, delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked };
     if (auto.on && !auto.dryRun && !confirm('Jadwal otomatis akan POSTING SUNGGUHAN setiap hari. Lanjut?')) return true;
     ap.devices.forEach(apSlots);
-    Promise.all([apCall({ action:'vs_devices_set', devices:ap.devices }), apCall({ action:'vs_auto_set', auto })]).then(() => { toast('✓ Tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000));
+    Promise.all([apCall({ action:'vs_devices_set', devices:ap.devices }), apCall({ action:'vs_auto_set', auto })]).then(() => { apDirty = false; toast('✓ Tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000));
     return true;
   }
   if (e.target.closest('#apSaveDev')) { apCall({ action:'vs_devices_set', devices:ap.devices }).then(() => { toast('✓ HP tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000)); return true; }
@@ -1175,8 +1175,8 @@ $('main').addEventListener('change', e => {
   if (tab !== 'auto' || !ap) return;
   if (e.target.id === 'apFile' && e.target.files[0]) { apUpload(e.target.files[0]); return; }
   if (e.target.dataset.tpl !== undefined && e.target.files[0]) { apTemplate(+e.target.dataset.tpl, e.target.files[0]); return; }
-  const sl = e.target.closest('[data-slot]'); if (sl) { const x = apSlots(ap.devices[+sl.dataset.slot])[+sl.dataset.si]; const k = sl.dataset.k; x[k] = k === 'on' ? sl.checked : sl.value; if (k === 'type') render(); return; }
-  const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = k === 'on' ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); }
+  const sl = e.target.closest('[data-slot]'); if (sl) { const x = apSlots(ap.devices[+sl.dataset.slot])[+sl.dataset.si]; const k = sl.dataset.k; x[k] = k === 'on' ? sl.checked : sl.value; apDirty = true; render(); return; }
+  const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = k === 'on' ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); apDirty = true; }
   if (e.target.id === 'apOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
 });
 $('refresh').onclick = () => { toast('Memuat ulang…', 1000); loadAll(); };
