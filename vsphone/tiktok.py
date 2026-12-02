@@ -217,7 +217,7 @@ class TikTokPoster:
                 break
             time.sleep(5)
         if not path:
-            raise StepError("Video tidak ditemukan di HP setelah upload")
+            raise StepError("File tidak ditemukan di HP setelah upload")
         if not path.startswith(DCIM):
             self.sh(f"mkdir -p {DCIM}; mv '{path}' '{DCIM}{file_name}'")
             path = DCIM + file_name
@@ -445,12 +445,46 @@ class TikTokPoster:
             path = self.upload_video(video_url, file_name)
         return self._publish(path, caption, dry_run, keep=reuse)
 
+    def ensure_many(self, files):
+        """Kirim banyak file sekaligus (paralel), cek sampai semua ada, kirim ulang yang belum masuk."""
+        names = [n for n, _ in files]
+        ls = lambda: self.sh("cd " + DCIM + " && ls -l " + " ".join(f"'{n}'" for n in names) + " 2>/dev/null")
+        def present():
+            out = ls()
+            ok = set()
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 5 and parts[-1] in names and parts[4].isdigit() and int(parts[4]) > 0:
+                    ok.add(parts[-1])
+            return ok
+        have = present()
+        self.log(f"   {len(have)}/{len(names)} file sudah ada di HP")
+        for attempt in range(3):
+            missing = [(n, fn) for n, fn in files if n not in have]
+            if not missing:
+                break
+            self.log(f"   kirim {len(missing)} file (percobaan {attempt + 1})…")
+            for n, fn in missing:
+                try:
+                    self.vs.upload_url([self.pad], fn(), n, "/DCIM/Camera/")
+                except Exception as e:
+                    self.log(f"   (gagal kirim {n}: {e})")
+            for _ in range(36):  # tunggu ≤ 3 menit
+                time.sleep(5)
+                have = present()
+                if all(n in have for n, _ in files):
+                    break
+        missing = [n for n in names if n not in have]
+        if missing:
+            raise StepError(f"{len(missing)} dari {len(names)} foto tidak masuk ke HP")
+        self.sh("; ".join(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{DCIM}{n}' >/dev/null" for n in names))
+        time.sleep(4)
+        return [DCIM + n for n in names]
+
     def post_slides(self, files, caption, dry_run=True):
         """Foto slide: [(nama_file, url_fn)] 9 foto acak + template → DCIM → share ke TikTok sebagai postingan foto."""
-        paths = []
-        for i, (name, fn) in enumerate(files):
-            self.log(f"   foto {i + 1}/{len(files)}")
-            paths.append(self.ensure_file(name, fn))
+        self.log("1. Kirim foto slide ke HP…")
+        paths = self.ensure_many(files)
         return self._publish(paths, caption, dry_run, keep=True)
 
     def _publish(self, path, caption, dry_run, keep=False):

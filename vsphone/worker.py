@@ -181,11 +181,14 @@ def run_job(job_id, only_pad=None, media=None):
                     if kind != "prefetch" and attempt == 0 and time.time() * 1000 - bot_touch.get(pad, 0) > 6 * 60000:
                         p.check_idle()  # HP sedang dibuka orang? → minta ditutup dulu (dilewati kalau bot baru saja memakainya)
                     if kind == "prefetch":
-                        n = 0
-                        for f in it.get("files") or []:
-                            name = dev_name(f["id"], f.get("name"), f["kind"])
-                            p.ensure_file(name, lambda f=f: media.url(f["id"], f.get("name") or "foto.jpg")[0])
-                            n += 1
+                        fl = it.get("files") or []
+                        photos = [(dev_name(f["id"], None, "photo"), (lambda f=f: media.url(f["id"], "foto.jpg")[0])) for f in fl if f["kind"] == "photo"]
+                        if photos:
+                            p.ensure_many(photos)
+                        for f in fl:
+                            if f["kind"] == "video":
+                                p.ensure_file(dev_name(f["id"], f.get("name"), "video"), lambda f=f: media.url(f["id"], f.get("name"))[0])
+                        n = len(fl)
                         update(job_id, pad, status="sukses", reason=f"{n} file siap di HP")
                         print(f"✓ {pad}: {n} file disiapkan")
                         done_one = True
