@@ -328,10 +328,11 @@ class TikTokPoster:
             self.shot("setelah_share")
             self.sh(f"am force-stop {PKG}")
             time.sleep(2)
-        if len(paths) > 1:
-            raise StepError("Share foto slide ke TikTok tidak berhasil")
-        # Cadangan: buka TikTok → + → Unggah → pilih video terbaru
+        multi = len(paths) > 1
+        # Cadangan (dan foto slide di Android 10): buka TikTok → + → Unggah → pilih dari galeri
         self.launch_tiktok()
+        if "com.android.vending" in self.focus():  # popup Play Store (update TikTok) → tutup
+            self.sh("input keyevent 4"); time.sleep(2)
         try:
             self.wait_and_tap(T_CREATE, "tombol_plus", bottom_half=True, timeout=25)
         except StepError:
@@ -341,8 +342,25 @@ class TikTokPoster:
         self.wait_and_tap(T_UPLOAD, "unggah")
         time.sleep(3)
         nodes = self.dump()
+        if multi:  # tab Foto supaya hanya foto yang tampil
+            tab = self.find(nodes, ["Foto", "Photos", "Gambar", "Photo"], exact=True)
+            if tab:
+                self.tap_node(tab); time.sleep(2); nodes = self.dump()
         grid = [n for n in nodes if n.clickable and n.y1 > self.h * 0.15 and (n.x2 - n.x1) < self.w * 0.4
                 and (n.y2 - n.y1) > self.h * 0.08]
+        if multi:
+            tiles = sorted(grid, key=lambda n: (n.y1, n.x1))[:len(paths)]
+            if len(tiles) < len(paths):
+                self.save_dump(nodes, "galeri_foto"); self.shot("gagal_galeri_foto")
+                raise StepError(f"Galeri hanya menampilkan {len(tiles)} foto")
+            # foto terbaru = template (dikirim terakhir) → pilih foto lain dulu, template paling akhir (ke-10)
+            order = tiles[1:] + tiles[:1]
+            for t in order:  # lingkaran pilih ada di pojok kanan atas tiap kotak
+                self.tap(t.x2 - (t.x2 - t.x1) * 0.15, t.y1 + (t.y2 - t.y1) * 0.12)
+            self.shot("galeri_foto")
+            self.wait_and_tap(T_NEXT, "berikutnya_galeri", timeout=20)
+            time.sleep(4)
+            return
         if not grid:
             self.save_dump(nodes, "galeri")
             self.shot("gagal_galeri")
