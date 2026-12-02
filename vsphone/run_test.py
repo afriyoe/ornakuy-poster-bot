@@ -14,7 +14,14 @@ caption = os.environ.get("CAPTION") or "Tes ORNA KUY #roblox"
 dry = os.environ.get("DRY_RUN", "true").lower() != "false"
 
 host = None
-if not url:  # pakai video terbaru dari Drive (folder Konten Roblox)
+fast = os.environ.get("FAST", "true").lower() != "false"
+if not url and fast:
+    from client import VSPhone as _V
+    from tiktok import DCIM
+    _out = _V().shell(pad, f"ls -t {DCIM}orna_* 2>/dev/null | head -1").strip()
+    if _out.startswith("/"):
+        print("Tes cepat: video sudah ada di HP, tidak download dari Drive")
+if not url and not (fast and _out.startswith("/")):  # pakai video terbaru dari Drive (folder Konten Roblox)
     from source import TempHost, download_drive, latest_video
     v = latest_video()
     print(f"Video terbaru di Drive: {v['name']} ({v.get('folder')}, {round(v.get('size', 0) / 1e6, 1)} MB)")
@@ -33,7 +40,7 @@ print(f"HP {pad} · layar {p.w}x{p.h} · {'DRY RUN' if dry else 'POSTING SUNGGUH
 try:
     ext = os.path.splitext(url.split("?")[0])[1].lower()
     ext = ext if ext in (".mp4", ".mov") else ".mp4"
-    print("HASIL:", p.post(url, caption, dry_run=dry, file_name=f"orna_{int(__import__('time').time())}{ext}"))
+    print("HASIL:", p.post(url, caption, dry_run=dry, file_name=f"orna_{int(__import__('time').time())}{ext}", reuse=fast))
 except Exception as e:
     traceback.print_exc()
     print("GAGAL:", e)

@@ -13,6 +13,10 @@ on:
         description: "Caption"
         required: false
         default: "Tes ORNA KUY #roblox #robloxoutfits"
+      fast:
+        description: "Tes cepat: pakai video yang sudah ada di HP (lewati upload)"
+        type: boolean
+        default: true
       dry_run:
         description: "Dry run (semua langkah KECUALI tekan Posting)"
         type: boolean
@@ -42,6 +46,7 @@ jobs:
           VIDEO_URL: ${{ inputs.video_url }}
           CAPTION: ${{ inputs.caption }}
           DRY_RUN: ${{ inputs.dry_run }}
+          FAST: ${{ inputs.fast }}
           APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
           APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
           GITHUB_TOKEN: ${{ github.token }}

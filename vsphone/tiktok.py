@@ -244,8 +244,14 @@ class TikTokPoster:
             if not self.tiktok_on_top():
                 self.log(f"   TikTok tidak di depan setelah share: {self.focus().strip()[:120]}")
             nodes = self.dump()
-            for _ in range(3):
-                if not self.dismiss_popups(nodes):
+            for _ in range(5):
+                share = self.find(nodes, ["Share on TikTok", "Bagikan ke TikTok"])
+                vbtn = self.find(nodes, ["Video"], exact=True)
+                if share and vbtn:  # lembar "Share on TikTok" → pilih Video (bukan Message)
+                    self.log("   pilih: Share on TikTok → Video")
+                    self.tap_node(vbtn)
+                    time.sleep(8)
+                elif not self.dismiss_popups(nodes):
                     break
                 nodes = self.dump()
             if not nodes:
@@ -301,9 +307,20 @@ class TikTokPoster:
             time.sleep(1.5)
         self.shot("caption")
 
-    def post(self, video_url, caption, dry_run=True, file_name=None):
-        file_name = file_name or f"orna_{int(time.time())}.mp4"
-        path = self.upload_video(video_url, file_name)
+    def existing_video(self):
+        """Video bot yang sudah ada di HP (untuk tes cepat tanpa upload ulang)."""
+        out = self.sh(f"ls -t {DCIM}orna_* 2>/dev/null | head -1").strip()
+        return out if out.startswith("/") else None
+
+    def post(self, video_url, caption, dry_run=True, file_name=None, reuse=False):
+        path = self.existing_video() if reuse else None
+        if path:
+            self.log(f"1-2. Pakai video yang sudah ada di HP: {path}")
+        else:
+            if not video_url:
+                raise StepError("Tidak ada video di HP dan tidak ada video_url")
+            file_name = file_name or f"orna_{int(time.time())}.mp4"
+            path = self.upload_video(video_url, file_name)
         posted = False
         try:
             self.open_editor(path)
@@ -341,8 +358,12 @@ class TikTokPoster:
             posted = True
             return "posted"
         finally:
-            if posted:
-                return  # biarkan TikTok selesai upload; file dibersihkan di run berikutnya
+            if posted or reuse or dry_run:
+                try:
+                    self.sh(f"am force-stop {PKG}")
+                except Exception:
+                    pass
+                return  # video disimpan (dry run → dipakai lagi untuk tes cepat; posting → TikTok masih upload)
             try:
                 self.vs.stop_app(self.pad, PKG)
                 self.sh(f"rm -f '{path}'; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
