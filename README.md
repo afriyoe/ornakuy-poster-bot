@@ -42,3 +42,9 @@ Alur: dashboard → Apps Script (simpan job, picu workflow) → GitHub Actions `
 - **Jadwal**: cron `vsphone-post.yml` tiap 15 menit mengecek job jatuh tempo (bisa mundur 5–20 menit).
 - **Anti-ban**: jeda acak antar HP (default 3–15 menit), spintax `{a|b}` + acak urutan hashtag per akun, retry maks 2x lalu lanjut HP berikutnya.
 - Kode Apps Script tambahan: `vsphone/apps-script-tambahan.gs` (sudah terpasang di project *Ornakuy Poster*).
+
+## 🤖 Auto Generate poster (ChatGPT web, Tampermonkey)
+1. Pasang ekstensi **Tampermonkey** di Chrome.
+2. Buka https://raw.githubusercontent.com/afriyoe/ornakuy-poster-bot/main/tampermonkey/ornakuy-autogen.user.js → **Install**.
+3. Buka https://chatgpt.com (login akun generate) → panel **🤖 ORNA Auto Generate** muncul di kanan bawah → klik ⚙ isi PIN dashboard (opsional: link Project ChatGPT) → centang **aktif**.
+4. Biarkan tab itu terbuka. Tiap 3 menit script cek pesanan baru dari Discord, kirim lembar A/B/C + prompt ke ChatGPT, tunggu gambar, lalu upload ke Drive *Hasil generate*. Kena batas gambar → jeda 1 jam otomatis. Pesanan yang gagal 2x dilewati.
