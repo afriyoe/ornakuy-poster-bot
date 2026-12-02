@@ -30,7 +30,7 @@ T_CAPTION_HINT = ["Tambahkan deskripsi", "Jelaskan", "deskripsi", "Add descripti
 # Popup umum yang aman ditutup / disetujui
 T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
            "Tidak sekarang", "Not now", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
-           "Mengerti", "Oke", "OK", "Got it", "Tutup", "Close", "Tolak", "Decline", "Batalkan pembaruan"]
+           "Mengerti", "Oke", "OK", "Got it", "Tolak", "Decline", "Batalkan pembaruan"]  # JANGAN "Close": itu tombol X editor
 
 
 class StepError(Exception):
@@ -214,7 +214,8 @@ class TikTokPoster:
 
     def launch_tiktok(self):
         for i in range(3):
-            self.sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")
+            self.sh(f"input keyevent 3; am start -n $(cmd package resolve-activity --brief {PKG} | tail -1) >/dev/null 2>&1 "
+                    f"|| monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")
             for _ in range(6):
                 time.sleep(4)
                 if self.tiktok_on_top():
@@ -231,7 +232,7 @@ class TikTokPoster:
 
     def open_editor(self, path):
         self.log("3. Buka TikTok…")
-        self.vs.stop_app(self.pad, PKG)
+        self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; input keyevent 3")
         time.sleep(2)
         mid = self.media_id(path)
         if mid:
@@ -258,7 +259,8 @@ class TikTokPoster:
                 return
             self.log("   Bagikan tidak langsung ke editor, pakai jalur tombol +")
             self.save_dump(nodes, "setelah_share")
-            self.vs.stop_app(self.pad, PKG)
+            self.shot("setelah_share")
+            self.sh(f"am force-stop {PKG}")
             time.sleep(2)
         # Cadangan: buka TikTok → + → Unggah → pilih video terbaru
         self.launch_tiktok()
