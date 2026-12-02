@@ -29,7 +29,7 @@ T_POST = ["Post", "Posting", "Siarkan", "Hantar", "Post now", "Unggah sekarang"]
 T_CAPTION_HINT = ["Tambahkan deskripsi", "Tambah penerangan", "Tambahkan keterangan", "penerangan", "Jelaskan", "deskripsi", "Add description", "Describe", "caption"]
 # Popup umum yang aman ditutup / disetujui
 T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
-           "Tidak sekarang", "Not now", "Benarkan", "BENARKAN", "Bukan sekarang", "Langkau", "Faham", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
+           "Tidak sekarang", "Not now", "SEMASA MENGGUNAKAN APL", "Semasa menggunakan apl", "Benarkan", "BENARKAN", "Bukan sekarang", "Langkau", "Faham", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
            "Mengerti", "Oke", "OK", "Got it", "Tolak", "Decline", "Batalkan pembaruan"]  # JANGAN "Close": itu tombol X editor
 
 
@@ -152,6 +152,11 @@ class TikTokPoster:
         return None
 
     def dismiss_popups(self, nodes, avoid=()):
+        perm = next((x for x in nodes if "permission_allow" in x.rid and "deny" not in x.rid), None)
+        if perm:  # dialog izin Android (bahasa apa pun)
+            self.log(f"   izin → {perm.label()}")
+            self.tap_node(perm)
+            return True
         n = self.find(nodes, T_POPUP, exact=True)
         if n and n.label() not in avoid:
             self.log(f"   popup → {n.label()}")
@@ -250,7 +255,10 @@ class TikTokPoster:
     def open_editor(self, path):
         self.log("3. Buka TikTok…")
         self.on_status("posting")
-        self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; input keyevent 3")
+        self.sh(f"am force-stop {PKG}; am force-stop com.android.documentsui; input keyevent 3; "
+                + "; ".join(f"pm grant {PKG} android.permission.{x} 2>/dev/null" for x in
+                            ("READ_MEDIA_VIDEO", "READ_MEDIA_IMAGES", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
+                             "CAMERA", "RECORD_AUDIO", "POST_NOTIFICATIONS")))
         time.sleep(2)
         paths = path if isinstance(path, list) else [path]
         kind = "images" if paths[0].lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else "video"
@@ -262,9 +270,18 @@ class TikTokPoster:
                 extra = f"-a android.intent.action.SEND --eu android.intent.extra.STREAM '{uris[0]}'"
             else:
                 extra = f"-a android.intent.action.SEND_MULTIPLE --eual android.intent.extra.STREAM '{','.join(uris)}'"
-            out = self.sh(f"am start -W {extra} -t '{mime}' --grant-read-uri-permission -p {PKG} 2>&1 | head -5")
+            share_cmd = f"am start -W {extra} -t '{mime}' --grant-read-uri-permission -p {PKG} 2>&1 | head -5"
+            out = self.sh(share_cmd)
             self.log(f"   share: {' '.join(out.split())[:160]}")
             time.sleep(10)
+            if not self.tiktok_on_top():  # TikTok belum siap (cold start) → buka dulu lalu share ulang
+                self.log("   TikTok belum terbuka, buka dulu lalu share ulang")
+                try:
+                    self.launch_tiktok()
+                except StepError:
+                    pass
+                out = self.sh(share_cmd)
+                time.sleep(10)
             if not self.tiktok_on_top():
                 self.log(f"   TikTok tidak di depan setelah share: {self.focus().strip()[:120]}")
             nodes = self.dump()
