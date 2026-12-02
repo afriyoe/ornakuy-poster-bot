@@ -720,7 +720,7 @@ function renderAuto() {
   const keep = { cap: apField('apCap', capVideo()), when: apField('apWhen', ''), lo: apField('apLo', '3'), hi: apField('apHi', '15'),
     mode: (document.querySelector('input[name=apMode]:checked') || {}).value || 'now', dry: document.getElementById('apDry') ? $('apDry').checked : true,
     spin: document.getElementById('apSpin') ? $('apSpin').checked : true, pads: [...document.querySelectorAll('.apPad:checked')].map(x => x.value) };
-  const vids = (videoGroups || []).slice(0, 4).flatMap(g => g.files.filter(isVideo).map(f => ({ ...f, folder:g.folder })));
+  const vids = (videoGroups || []).filter(g => g.files.some(isVideo)).sort((a, b) => (parseFolderDate(b.folder) || 0) - (parseFolderDate(a.folder) || 0)).slice(0, 4).flatMap(g => g.files.filter(isVideo).map(f => ({ ...f, folder:g.folder })));
   const devOn = apDevices.filter(d => d.on);
   const padSel = p => keep.pads.length ? keep.pads.includes(p) : true;
   $('main').innerHTML = `<div class="ap">

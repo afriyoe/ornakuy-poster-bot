@@ -30,3 +30,15 @@ Tab **Actions → Generate poster dari Discord → Run workflow**. Isi `only_cod
 Jalan pertama hanya memproses 1 pesanan terbaru supaya saldo aman.
 
 Font: Inter Display (SIL Open Font License).
+
+## 🤖 Auto Post TikTok via VSPhone
+Tab **🤖 Auto Post** di dashboard: pilih video (folder Drive *Konten Roblox* atau upload baru ≤35 MB), caption, HP, lalu **Kirim sekarang** atau **Jadwalkan** (WIB).
+
+Alur: dashboard → Apps Script (simpan job, picu workflow) → GitHub Actions `vsphone-post.yml` → VSPhone API (upload ke `/DCIM/Camera`, media scan, buka TikTok lewat *Share → Video*, Next, caption, Post) → status + 3 screenshot bukti ke Drive folder **VSPhone Bukti** → tampil di dashboard.
+
+- **Secrets** (Settings → Secrets → Actions): `VSPHONE_AK`, `VSPHONE_SK`, `APPS_SCRIPT_URL`, `APPS_SCRIPT_PIN`. Tidak pernah dikirim ke browser.
+- **Tambah HP**: tab Auto Post → ＋ Tambah HP (padCode dari VSPhone) → isi label/@akun → 💾 Simpan. Paket TikTok (Asia `trill` / global `musically`) dideteksi otomatis.
+- **Dry run**: centang *Dry run* → semua langkah jalan kecuali tombol Post. Tes cepat 1 HP: Actions → *VSPhone - tes posting 1 HP*.
+- **Jadwal**: cron `vsphone-post.yml` tiap 15 menit mengecek job jatuh tempo (bisa mundur 5–20 menit).
+- **Anti-ban**: jeda acak antar HP (default 3–15 menit), spintax `{a|b}` + acak urutan hashtag per akun, retry maks 2x lalu lanjut HP berikutnya.
+- Kode Apps Script tambahan: `vsphone/apps-script-tambahan.gs` (sudah terpasang di project *Ornakuy Poster*).
