@@ -1,0 +1,299 @@
+"""Otomasi posting TikTok di 1 cloud phone VSPhone.
+
+Alur:
+  1. uploadFileV3 → video masuk ke /sdcard/DCIM/Camera/
+  2. media scan → video muncul di galeri
+  3. buka TikTok langsung ke editor lewat "Bagikan" (intent SEND), cadangan: tombol + → Unggah
+  4. Berikutnya → isi caption → Posting (dilewati kalau dry run)
+Tombol dicari lewat uiautomator dump (teks / content-desc / resource-id), bukan koordinat tetap.
+Screenshot disimpan di folder `out` setiap langkah penting.
+"""
+import os
+import re
+import time
+import urllib.parse
+
+import requests
+
+from client import VSPhone, VSPhoneError
+
+PKG = os.environ.get("TIKTOK_PKG", "com.ss.android.ugc.trill")
+DCIM = "/sdcard/DCIM/Camera/"
+
+# Kata kunci tombol (Bahasa Indonesia + English sebagai cadangan)
+T_CREATE = ["Buat", "Create", "Posting video"]
+T_UPLOAD = ["Unggah", "Upload", "Galeri", "Gallery"]
+T_NEXT = ["Berikutnya", "Selanjutnya", "Next"]
+T_POST = ["Posting", "Post", "Unggah sekarang", "Post now"]
+T_CAPTION_HINT = ["Tambahkan deskripsi", "Jelaskan", "deskripsi", "Add description", "Describe", "caption"]
+# Popup umum yang aman ditutup / disetujui
+T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
+           "Tidak sekarang", "Not now", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
+           "Mengerti", "Oke", "OK", "Got it", "Tutup", "Close", "Tolak", "Decline", "Batalkan pembaruan"]
+
+
+class StepError(Exception):
+    pass
+
+
+class Node:
+    __slots__ = ("text", "rid", "cls", "desc", "clickable", "x1", "y1", "x2", "y2")
+
+    def __init__(self, text, rid, cls, desc, clickable, bounds):
+        self.text, self.rid, self.cls, self.desc = text, rid, cls, desc
+        self.clickable = clickable == "true"
+        m = re.findall(r"\d+", bounds)
+        self.x1, self.y1, self.x2, self.y2 = (int(v) for v in m[:4]) if len(m) >= 4 else (0, 0, 0, 0)
+
+    @property
+    def center(self):
+        return (self.x1 + self.x2) // 2, (self.y1 + self.y2) // 2
+
+    def label(self):
+        return self.text or self.desc or self.rid.split("/")[-1]
+
+
+# Satu baris per node: text|resource-id|class|content-desc|clickable|bounds
+DUMP_CMD = (
+    "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; "
+    "grep -o '<node [^>]*' /sdcard/ui.xml | sed -E "
+    "'s/.* text=\"([^\"]*)\" resource-id=\"([^\"]*)\" class=\"([^\"]*)\".* content-desc=\"([^\"]*)\".* clickable=\"([^\"]*)\".* bounds=\"([^\"]*)\".*/\\1|\\2|\\3|\\4|\\5|\\6/'"
+)
+
+
+def drive_direct(url):
+    """Ubah link share Google Drive jadi link unduh langsung."""
+    m = re.search(r"/d/([\w-]{20,})", url) or re.search(r"[?&]id=([\w-]{20,})", url)
+    if "drive.google.com" in url and m:
+        return f"https://drive.usercontent.google.com/download?id={m.group(1)}&export=download&confirm=t"
+    return url
+
+
+class TikTokPoster:
+    def __init__(self, vs: VSPhone, pad, out_dir="out", log=print):
+        self.vs, self.pad, self.out, self.log = vs, pad, out_dir, log
+        self.shots = []
+        os.makedirs(out_dir, exist_ok=True)
+        size = self.sh("wm size")
+        m = re.search(r"(\d+)x(\d+)", size)
+        self.w, self.h = (int(m.group(1)), int(m.group(2))) if m else (720, 1280)
+
+    # ---------- dasar ----------
+    def sh(self, cmd, timeout=120):
+        return self.vs.shell(self.pad, cmd, timeout)
+
+    def shot(self, name):
+        try:
+            url = self.vs.screenshot_url(self.pad)
+            p = os.path.join(self.out, f"{len(self.shots) + 1:02d}_{name}.jpg")
+            with open(p, "wb") as f:
+                f.write(requests.get(url, timeout=60).content)
+            self.shots.append(p)
+            return p
+        except Exception as e:
+            self.log(f"   (screenshot {name} gagal: {e})")
+
+    def dump(self, tries=3):
+        for i in range(tries):
+            out = self.sh(DUMP_CMD)
+            nodes = []
+            for line in out.splitlines():
+                parts = line.split("|")
+                if len(parts) == 6:
+                    nodes.append(Node(*parts))
+            if nodes:
+                return nodes
+            time.sleep(2)  # layar sedang animasi (video jalan) → coba lagi
+        return []
+
+    def save_dump(self, nodes, name):
+        p = os.path.join(self.out, f"ui_{len(self.shots):02d}_{name}.txt")
+        with open(p, "w", encoding="utf-8") as f:
+            for n in nodes:
+                f.write(f"{n.label()!r:40} id={n.rid} cls={n.cls.split('.')[-1]} click={n.clickable} [{n.x1},{n.y1},{n.x2},{n.y2}]\n")
+
+    def tap(self, x, y):
+        self.sh(f"input tap {int(x)} {int(y)}")
+        time.sleep(1.5)
+
+    def tap_node(self, n):
+        self.log(f"   tap: {n.label()}")
+        self.tap(*n.center)
+
+    @staticmethod
+    def find(nodes, words, exact=False, cls=None):
+        """Cari node berdasarkan teks/content-desc (urutan words = prioritas)."""
+        for w in words:
+            wl = w.lower()
+            for n in nodes:
+                if cls and cls not in n.cls:
+                    continue
+                for v in (n.text, n.desc):
+                    v = v.strip().lower()
+                    if v and (v == wl if exact else (v == wl or v.startswith(wl))):
+                        return n
+        return None
+
+    def dismiss_popups(self, nodes, avoid=()):
+        n = self.find(nodes, T_POPUP, exact=True)
+        if n and n.label() not in avoid:
+            self.log(f"   popup → {n.label()}")
+            self.tap_node(n)
+            return True
+        return False
+
+    def wait_and_tap(self, words, name, timeout=40, exact=True, avoid_popup=(), bottom_half=False):
+        end = time.time() + timeout
+        last = []
+        while time.time() < end:
+            nodes = self.dump()
+            last = nodes
+            cand = [n for n in nodes if not bottom_half or n.y1 > self.h * 0.5]
+            n = self.find(cand, words, exact=exact)
+            if n:
+                self.tap_node(n)
+                return n
+            if not self.dismiss_popups(nodes, avoid_popup):
+                time.sleep(2)
+        self.save_dump(last, name)
+        self.shot(f"gagal_{name}")
+        raise StepError(f"Tombol '{words[0]}' tidak ditemukan ({name})")
+
+    # ---------- langkah ----------
+    def upload_video(self, url, file_name):
+        url = drive_direct(url)
+        self.log("1. Upload video ke HP…")
+        # bersihkan video lama dari bot (>1 hari) supaya memori HP tidak penuh
+        self.sh(f"rm -f '{DCIM}{file_name}'; find {DCIM} -name 'orna_*.mp4' -mtime +1 -delete 2>/dev/null")
+        d = self.vs.upload_url([self.pad], url, file_name, "/DCIM/Camera/")
+        task = d[0] if isinstance(d, list) and d else (d or {})
+        tid = task.get("taskId")
+        if tid:
+            try:
+                self.vs.wait_task(tid, "file", timeout=600, every=5)
+            except VSPhoneError as e:
+                if e.code != "timeout":
+                    raise
+        # pastikan file ada (cari kalau tersimpan di folder lain)
+        path = None
+        for _ in range(60):
+            out = self.sh(f"ls -l '{DCIM}{file_name}' 2>/dev/null || find /sdcard -name '{file_name}' 2>/dev/null | head -1")
+            if file_name in out:
+                path = DCIM + file_name if out.startswith("-") else out.strip().splitlines()[0]
+                break
+            time.sleep(5)
+        if not path:
+            raise StepError("Video tidak ditemukan di HP setelah upload")
+        if not path.startswith(DCIM):
+            self.sh(f"mkdir -p {DCIM}; mv '{path}' '{DCIM}{file_name}'")
+            path = DCIM + file_name
+        self.log(f"   file: {path}")
+        self.log("2. Media scan…")
+        self.sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
+        time.sleep(4)
+        return path
+
+    def media_id(self, path):
+        out = self.sh(f"content query --uri content://media/external/video/media --projection _id:_data --where \"_data='{path}'\"")
+        m = re.search(r"_id=(\d+)", out)
+        return m.group(1) if m else None
+
+    def open_editor(self, path):
+        self.log("3. Buka TikTok…")
+        self.vs.stop_app(self.pad, PKG)
+        time.sleep(2)
+        mid = self.media_id(path)
+        if mid:
+            uri = f"content://media/external/video/media/{mid}"
+            self.sh(f"am start -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM '{uri}' "
+                    f"--grant-read-uri-permission -p {PKG}")
+            time.sleep(8)
+            nodes = self.dump()
+            for _ in range(3):
+                if not self.dismiss_popups(nodes):
+                    break
+                nodes = self.dump()
+            if self.find(nodes, T_NEXT, exact=True):
+                self.log("   masuk editor lewat Bagikan ✓")
+                self.shot("editor")
+                return
+            self.log("   Bagikan tidak langsung ke editor, pakai jalur tombol +")
+            self.save_dump(nodes, "setelah_share")
+            self.vs.stop_app(self.pad, PKG)
+            time.sleep(2)
+        # Cadangan: buka TikTok → + → Unggah → pilih video terbaru
+        self.vs.start_app(self.pad, PKG)
+        time.sleep(10)
+        self.wait_and_tap(T_CREATE, "tombol_plus", bottom_half=True)
+        time.sleep(3)
+        self.wait_and_tap(T_UPLOAD, "unggah")
+        time.sleep(3)
+        nodes = self.dump()
+        grid = [n for n in nodes if n.clickable and n.y1 > self.h * 0.15 and (n.x2 - n.x1) < self.w * 0.4
+                and (n.y2 - n.y1) > self.h * 0.08]
+        if not grid:
+            self.save_dump(nodes, "galeri")
+            self.shot("gagal_galeri")
+            raise StepError("Video di galeri tidak ditemukan")
+        first = sorted(grid, key=lambda n: (n.y1, n.x1))[0]
+        self.log("   pilih video pertama di galeri")
+        self.tap_node(first)
+        self.shot("galeri")
+
+    def fill_caption(self, caption):
+        self.log("5. Isi caption…")
+        nodes = self.dump()
+        field = self.find(nodes, T_CAPTION_HINT) or next((n for n in nodes if "EditText" in n.cls), None)
+        if not field:
+            self.save_dump(nodes, "caption")
+            self.shot("gagal_caption")
+            raise StepError("Kolom caption tidak ditemukan")
+        self.tap_node(field)
+        time.sleep(1)
+        self.vs.input_text(self.pad, caption)
+        time.sleep(3)
+        if "mInputShown=true" in self.sh("dumpsys input_method | grep mInputShown"):
+            self.sh("input keyevent 4")  # tutup keyboard / saran hashtag
+            time.sleep(1.5)
+        self.shot("caption")
+
+    def post(self, video_url, caption, dry_run=True, file_name=None):
+        file_name = file_name or f"orna_{int(time.time())}.mp4"
+        path = self.upload_video(video_url, file_name)
+        posted = False
+        try:
+            self.open_editor(path)
+            self.log("4. Berikutnya…")
+            self.wait_and_tap(T_NEXT, "berikutnya_1")
+            time.sleep(4)
+            nodes = self.dump()
+            # Kadang ada 2x "Berikutnya" (editor → efek/teks) sebelum halaman posting
+            if self.find(nodes, T_NEXT, exact=True) and not self.find(nodes, T_CAPTION_HINT):
+                self.wait_and_tap(T_NEXT, "berikutnya_2")
+                time.sleep(4)
+            self.fill_caption(caption)
+            nodes = self.dump()
+            btn = self.find([n for n in nodes if n.y1 > self.h * 0.6], T_POST, exact=True)
+            if not btn:
+                self.save_dump(nodes, "tombol_posting")
+                self.shot("gagal_posting")
+                raise StepError("Tombol Posting tidak ditemukan")
+            if dry_run:
+                self.log(f"6. DRY RUN: tombol '{btn.label()}' ditemukan, TIDAK ditekan ✓")
+                self.shot("dry_run_siap_posting")
+                return "dry_run_ok"
+            self.log("6. Posting…")
+            self.tap_node(btn)
+            time.sleep(15)
+            self.dismiss_popups(self.dump())
+            self.shot("setelah_posting")
+            posted = True
+            return "posted"
+        finally:
+            if posted:
+                return  # biarkan TikTok selesai upload; file dibersihkan di run berikutnya
+            try:
+                self.vs.stop_app(self.pad, PKG)
+                self.sh(f"rm -f '{path}'; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
+            except Exception:
+                pass

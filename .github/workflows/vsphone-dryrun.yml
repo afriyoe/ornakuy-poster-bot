@@ -1,0 +1,49 @@
+name: VSPhone - tes posting 1 HP
+
+on:
+  workflow_dispatch:
+    inputs:
+      pad_code:
+        description: "padCode HP"
+        required: true
+      video_url:
+        description: "Link video (link share Google Drive 'siapa saja yang punya link' juga bisa)"
+        required: true
+      caption:
+        description: "Caption"
+        required: false
+        default: "Tes ORNA KUY #roblox #robloxoutfits"
+      dry_run:
+        description: "Dry run (semua langkah KECUALI tekan Posting)"
+        type: boolean
+        default: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vsphone
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Jalankan
+        env:
+          VSPHONE_AK: ${{ secrets.VSPHONE_AK }}
+          VSPHONE_SK: ${{ secrets.VSPHONE_SK }}
+          VSPHONE_HOST: ${{ vars.VSPHONE_HOST }}
+          PAD: ${{ inputs.pad_code }}
+          VIDEO_URL: ${{ inputs.video_url }}
+          CAPTION: ${{ inputs.caption }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python vsphone/run_test.py
+      - name: Simpan screenshot (dihapus otomatis setelah 1 hari)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bukti-screenshot
+          path: out/
+          retention-days: 1
