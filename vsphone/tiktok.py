@@ -300,7 +300,7 @@ class TikTokPoster:
             raise StepError("Kolom caption tidak ditemukan")
         self.tap_node(field)
         time.sleep(1)
-        self.vs.input_text(self.pad, caption)
+        self.vs.input_text(self.pad, caption.rstrip() + " ")  # spasi di akhir menutup saran hashtag
         time.sleep(3)
         if "mInputShown=true" in self.sh("dumpsys input_method | grep mInputShown"):
             self.sh("input keyevent 4")  # tutup keyboard / saran hashtag
@@ -358,14 +358,11 @@ class TikTokPoster:
             posted = True
             return "posted"
         finally:
-            if posted or reuse or dry_run:
-                try:
-                    self.sh(f"am force-stop {PKG}")
-                except Exception:
-                    pass
-                return  # video disimpan (dry run → dipakai lagi untuk tes cepat; posting → TikTok masih upload)
+            # dry run → video disimpan untuk tes cepat berikutnya; posting → TikTok masih upload di latar
             try:
-                self.vs.stop_app(self.pad, PKG)
-                self.sh(f"rm -f '{path}'; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
+                if not posted:
+                    self.sh(f"am force-stop {PKG}")
+                if not (posted or reuse or dry_run):
+                    self.sh(f"rm -f '{path}'; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d 'file://{path}' >/dev/null")
             except Exception:
                 pass
