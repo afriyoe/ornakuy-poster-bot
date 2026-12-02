@@ -1,0 +1,28 @@
+name: VSPhone - tes API
+
+on:
+  workflow_dispatch:
+    inputs:
+      pad_code:
+        description: "padCode 1 HP untuk tes perintah ADB (boleh kosong)"
+        required: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: vsphone
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Tes signing + daftar instance
+        env:
+          VSPHONE_AK: ${{ secrets.VSPHONE_AK }}
+          VSPHONE_SK: ${{ secrets.VSPHONE_SK }}
+          VSPHONE_HOST: ${{ vars.VSPHONE_HOST }}
+          TEST_PAD: ${{ inputs.pad_code }}
+        run: python vsphone/test_api.py
