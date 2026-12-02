@@ -158,8 +158,8 @@ def run_job(job_id, only_pad=None, media=None):
     try:
         for pad in pads:
             it = (job.get("items") or {}).get(pad) or {}
-            if it.get("status") in FINAL:
-                continue
+            if it.get("status") == "sukses" or (it.get("status") == "gagal" and not only_pad):
+                continue  # tombol Lanjutkan / ulang manual (only_pad) boleh mengulang yang gagal
             fresh = drive({"action": "vs_job_get", "id": job_id}).get("job") or {}
             if fresh.get("cancel"):
                 update(job_id, pad, status="gagal", reason="dibatalkan")
