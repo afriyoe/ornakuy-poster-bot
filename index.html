@@ -165,7 +165,8 @@
   .aptab .vn { max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; margin-bottom:4px; }
   .dev { border:1px solid var(--line); border-radius:12px; margin:8px 0; background:var(--card2); }
   .dev.open { border-color:#45454f; }
-  .devhead { display:flex; align-items:center; gap:10px; padding:10px 12px; flex-wrap:wrap; }
+  .devhead { display:flex; align-items:center; gap:10px; padding:10px 12px; flex-wrap:wrap; cursor:pointer; }
+  .detbtn { font-size:12.5px; padding:6px 12px; border-color:#55555f; }
   .devhead input.big { width:20px; height:20px; accent-color:var(--ok); }
   .devname { background:none; border:0; color:var(--text); cursor:pointer; display:flex; gap:8px; align-items:center; padding:4px 2px; font-size:14px; }
   .devname:hover b { text-decoration:underline; }
@@ -789,6 +790,7 @@ function renderAuto() {
         <button class="devname" data-devtoggle="${esc(d.pad)}"><b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span>
           ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
         <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(pl.folder || '')}</span>
+        <button class="iconbtn detbtn" data-devtoggle="${esc(d.pad)}">${open ? '▴ Tutup' : '⚙ Atur caption & foto slide'}</button>
         <div class="chips2">${apSlots(d).slice().sort((a, b) => a.time < b.time ? -1 : 1).map(s => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {};
           return `<span class="slot ${s.on === false ? 'off' : ''}" title="${esc(ps.video ? ps.video.name : (s.type === 'slide' ? '9 foto acak + template' : 'video belum ada'))}">${s.type === 'slide' ? '🖼' : '🎬'} ${esc(s.time)}${s.type !== 'slide' && !ps.video ? ' ⚠' : ''} ${stOf(d.pad, s)}</span>`; }).join('')}</div>
       </div>
@@ -869,6 +871,7 @@ async function onAutoClick(e) {
   if (e.target.closest('#apAddDev')) { const pad = (prompt('padCode HP VSPhone baru (lihat di aplikasi VSPhone, mis. ACP67P8509XXXXXX):') || '').trim().toUpperCase();
     if (pad) { ap.devices.push({ pad, label:'HP ' + (ap.devices.length + 1), on:true, offset:ap.devices.length + 1 }); apOpen[pad] = true; render(); toast('Isi data HP lalu klik 💾 Simpan semua', 4000); } return true; }
   const dd = e.target.closest('[data-devdel]'); if (dd) { if (confirm('Hapus HP ini dari daftar?')) { ap.devices.splice(+dd.dataset.devdel, 1); render(); } return true; }
+  const hd = e.target.closest('.devhead'); if (hd && !e.target.closest('input,button,select') ) { const t = hd.querySelector('[data-devtoggle]'); if (t) { apOpen[t.dataset.devtoggle] = !apOpen[t.dataset.devtoggle]; render(); return true; } }
   const tg = e.target.closest('[data-devtoggle]'); if (tg) { apOpen[tg.dataset.devtoggle] = !apOpen[tg.dataset.devtoggle]; render(); return true; }
   const sa = e.target.closest('[data-slotadd]'); if (sa) { const d = ap.devices[+sa.dataset.slotadd]; apSlots(d).push({ time: sa.dataset.type === 'slide' ? '19:00' : '20:00', type: sa.dataset.type, on:true }); render(); toast('Atur jamnya lalu 💾 Simpan semua', 3000); return true; }
   const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); render(); return true; }
