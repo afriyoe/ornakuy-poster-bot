@@ -7,8 +7,8 @@ on:
         description: "padCode HP"
         required: true
       video_url:
-        description: "Link video (link share Google Drive 'siapa saja yang punya link' juga bisa)"
-        required: true
+        description: "Link video (kosongkan = pakai video terbaru di Drive Konten Roblox)"
+        required: false
       caption:
         description: "Caption"
         required: false
@@ -17,6 +17,9 @@ on:
         description: "Dry run (semua langkah KECUALI tekan Posting)"
         type: boolean
         default: true
+
+permissions:
+  contents: write   # untuk file video sementara di GitHub Release
 
 jobs:
   test:
@@ -39,6 +42,9 @@ jobs:
           VIDEO_URL: ${{ inputs.video_url }}
           CAPTION: ${{ inputs.caption }}
           DRY_RUN: ${{ inputs.dry_run }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          APPS_SCRIPT_PIN: ${{ secrets.APPS_SCRIPT_PIN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python vsphone/run_test.py
       - name: Simpan screenshot (dihapus otomatis setelah 1 hari)
         if: always()
