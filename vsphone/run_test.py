@@ -19,13 +19,16 @@ if not url:  # pakai video terbaru dari Drive (folder Konten Roblox)
     print(f"Video terbaru di Drive: {v['name']} ({v.get('folder')}, {round(v.get('size', 0) / 1e6, 1)} MB)")
     download_drive(v["id"], "/tmp/video.mp4")
     host = TempHost()
-    url = host.put("/tmp/video.mp4", f"orna_{v['id'][:8]}.mp4")
+    ext = os.path.splitext(v["name"])[1].lower() or ".mp4"
+    url = host.put("/tmp/video.mp4", f"orna_{v['id'][:8]}{ext}")
     print("Video siap dikirim ke HP")
 
 p = TikTokPoster(VSPhone(), pad, "out")
 print(f"HP {pad} · layar {p.w}x{p.h} · {'DRY RUN' if dry else 'POSTING SUNGGUHAN'}")
 try:
-    print("HASIL:", p.post(url, caption, dry_run=dry))
+    ext = os.path.splitext(url.split("?")[0])[1].lower()
+    ext = ext if ext in (".mp4", ".mov") else ".mp4"
+    print("HASIL:", p.post(url, caption, dry_run=dry, file_name=f"orna_{int(__import__('time').time())}{ext}"))
 except Exception as e:
     traceback.print_exc()
     print("GAGAL:", e)

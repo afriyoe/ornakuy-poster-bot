@@ -21,10 +21,10 @@ PKG = os.environ.get("TIKTOK_PKG", "com.ss.android.ugc.trill")
 DCIM = "/sdcard/DCIM/Camera/"
 
 # Kata kunci tombol (Bahasa Indonesia + English sebagai cadangan)
-T_CREATE = ["Buat", "Create", "Posting video"]
-T_UPLOAD = ["Unggah", "Upload", "Galeri", "Gallery"]
-T_NEXT = ["Berikutnya", "Selanjutnya", "Next"]
-T_POST = ["Posting", "Post", "Unggah sekarang", "Post now"]
+T_CREATE = ["Create", "Buat", "Posting video", "Record video"]
+T_UPLOAD = ["Upload", "Unggah", "Gallery", "Galeri"]
+T_NEXT = ["Next", "Berikutnya", "Selanjutnya"]
+T_POST = ["Post", "Posting", "Post now", "Unggah sekarang"]
 T_CAPTION_HINT = ["Tambahkan deskripsi", "Jelaskan", "deskripsi", "Add description", "Describe", "caption"]
 # Popup umum yang aman ditutup / disetujui
 T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
@@ -57,7 +57,9 @@ class Node:
 DUMP_CMD = (
     "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; "
     "grep -o '<node [^>]*' /sdcard/ui.xml | sed -E "
-    "'s/.* text=\"([^\"]*)\" resource-id=\"([^\"]*)\" class=\"([^\"]*)\".* content-desc=\"([^\"]*)\".* clickable=\"([^\"]*)\".* bounds=\"([^\"]*)\".*/\\1|\\2|\\3|\\4|\\5|\\6/'"
+    "'s/.* text=\"([^\"]*)\" resource-id=\"([^\"]*)\" class=\"([^\"]*)\".* content-desc=\"([^\"]*)\".* clickable=\"([^\"]*)\".* bounds=\"([^\"]*)\".*/\\1|\\2|\\3|\\4|\\5|\\6/' "
+    # buang node kosong yang tidak bisa diklik + persingkat id/class (output asyncCmd terbatas)
+    "| grep -v -E '^\\|[^|]*\\|[^|]*\\|\\|false\\|' | sed -E 's/[a-z.]+:id\\///; s/\\|android\\.(widget|view)\\./|/'"
 )
 
 
@@ -75,7 +77,7 @@ class TikTokPoster:
         self.shots = []
         os.makedirs(out_dir, exist_ok=True)
         size = self.sh("wm size")
-        m = re.search(r"(\d+)x(\d+)", size)
+        m = re.search(r"Override size: (\d+)x(\d+)", size) or re.search(r"(\d+)x(\d+)", size)
         self.w, self.h = (int(m.group(1)), int(m.group(2))) if m else (720, 1280)
 
     # ---------- dasar ----------
@@ -96,6 +98,7 @@ class TikTokPoster:
     def dump(self, tries=3):
         for i in range(tries):
             out = self.sh(DUMP_CMD)
+            self.log(f"   (dump {len(out)} karakter, {out.count(chr(10))} baris)")
             nodes = []
             for line in out.splitlines():
                 parts = line.split("|")
@@ -164,7 +167,7 @@ class TikTokPoster:
         url = drive_direct(url)
         self.log("1. Upload video ke HP…")
         # bersihkan video lama dari bot (>1 hari) supaya memori HP tidak penuh
-        self.sh(f"rm -f '{DCIM}{file_name}'; find {DCIM} -name 'orna_*.mp4' -mtime +1 -delete 2>/dev/null")
+        self.sh(f"rm -f '{DCIM}{file_name}'; find {DCIM} -name 'orna_*' -mtime +1 -delete 2>/dev/null")
         d = self.vs.upload_url([self.pad], url, file_name, "/DCIM/Camera/")
         task = d[0] if isinstance(d, list) and d else (d or {})
         tid = task.get("taskId")
@@ -194,7 +197,8 @@ class TikTokPoster:
         return path
 
     def media_id(self, path):
-        out = self.sh(f"content query --uri content://media/external/video/media --projection _id:_data --where \"_data='{path}'\"")
+        out = self.sh(f"content query --uri content://media/external/video/media --projection _id:_data --where \"_data LIKE '%{path.split('/')[-1]}'\"")
+        self.log(f"   media: {out.strip()[:120] or '(kosong)'}")
         m = re.search(r"_id=(\d+)", out)
         return m.group(1) if m else None
 
@@ -224,7 +228,11 @@ class TikTokPoster:
         # Cadangan: buka TikTok → + → Unggah → pilih video terbaru
         self.vs.start_app(self.pad, PKG)
         time.sleep(10)
-        self.wait_and_tap(T_CREATE, "tombol_plus", bottom_half=True)
+        try:
+            self.wait_and_tap(T_CREATE, "tombol_plus", bottom_half=True, timeout=25)
+        except StepError:
+            self.log("   tombol + tidak terbaca, tap tengah bawah layar")
+            self.tap(self.w / 2, self.h - self.h * 0.035)
         time.sleep(3)
         self.wait_and_tap(T_UPLOAD, "unggah")
         time.sleep(3)
