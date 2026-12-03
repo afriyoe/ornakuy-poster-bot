@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ORNA KUY - Auto Generate Poster (ChatGPT)
 // @namespace    ornakuy
-// @version      1.1.0
+// @version      1.1.1
 // @description  Ambil pesanan baru dari Discord (dashboard Poster Bot), kirim ke ChatGPT dengan prompt poster, lalu upload hasilnya ke Drive "Hasil generate". Jalan selama tab chatgpt.com terbuka.
 // @match        https://chatgpt.com/*
 // @grant        GM_xmlhttpRequest
@@ -17,6 +17,8 @@
 // ==/UserScript==
 (function () {
   'use strict';
+  // tab khusus Outfit Lab (chatgpt.com/?orna=outfit) dikerjakan skrip Outfit Lab, poster tidak ikut jalan di sana
+  if (/[?&]orna=outfit/.test(location.search) || sessionStorage.getItem('orna_tab') === 'outfit') return;
   const REPO = 'afriyoe/ornakuy-poster-bot';
   const RAW = `https://raw.githubusercontent.com/${REPO}/main/`;
   const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwBTolhfh_Zy_0z18PlTCcerLysce9VdicIko3vYT4uTkW02R5yxymcFP5CH50WaIMfqg/exec';
