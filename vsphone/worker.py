@@ -90,7 +90,7 @@ def notify(job, pad, status, reason="", files=(), label="", since=None):
     v = it.get("video") or job.get("video") or {}
     title = f"{icon} {label or pad} · {kind}" + (f" · jadwal {job['slot']}" if job.get("slot") else " · manual")
     desc = {"sukses": "Berhasil diposting" if not job.get("dryRun") else "Dry run OK (berhenti sebelum Post, tidak diposting)",
-            "gagal": "Gagal", "hp_dipakai": "HP sedang dibuka — tutup dulu, lalu klik ▶ Lanjutkan di dashboard"}.get(status, status)
+            "gagal": "Gagal", "hp_dipakai": "HP sedang kamu pakai — posting ditunda otomatis, bot mencoba lagi setelah HP tidak disentuh 10 menit"}.get(status, status)
     fields = []
     if v.get("name"):
         fields.append({"name": "Video", "value": f"{v.get('name')} ({v.get('folder', '')})"[:1000], "inline": False})
@@ -203,8 +203,8 @@ def run_job(job_id, only_pad=None, media=None):
                     vs = clients.get(pv) or clients.setdefault(pv, VSPhone(provider=pv))
                     p = TikTokPoster(vs, pad, out)
                     p.on_status = lambda s, pad=pad: update(job_id, pad, status=s)
-                    if kind != "prefetch" and attempt == 0 and time.time() * 1000 - bot_touch.get(pad, 0) > 6 * 60000:
-                        p.check_idle()  # HP sedang dibuka orang? → minta ditutup dulu (dilewati kalau bot baru saja memakainya)
+                    if kind != "prefetch":
+                        p.check_idle()  # orang memakai HP dalam 10 menit terakhir? → tunda (bot mengalah)
                     if kind == "prefetch":
                         fl = it.get("files") or []
                         photos = [(dev_name(f["id"], None, "photo"), (lambda f=f: media.url(f["id"], "foto.jpg")[0])) for f in fl if f["kind"] == "photo"]
@@ -235,9 +235,15 @@ def run_job(job_id, only_pad=None, media=None):
                     break
                 except HpDipakai as e:
                     print(f"⚠ {pad}: {e}")
-                    update(job_id, pad, status="hp_dipakai", reason=str(e),
-                           busySince=it.get("busySince") or int(time.time() * 1000))
-                    if not it.get("busySince"):  # kabari sekali saja
+                    now = int(time.time() * 1000)
+                    first = it.get("busyFirst") or now
+                    if now - first > 6 * 3600000:
+                        update(job_id, pad, status="gagal", reason="HP dipakai terus selama 6 jam — posting dibatalkan")
+                        notify(job, pad, "gagal", "HP dipakai terus selama 6 jam — posting dibatalkan", label=labels.get(pad, ""))
+                        break
+                    # busySince diperbarui tiap kali → Apps Script terus cek ulang tiap ±15 menit sampai HP bebas
+                    update(job_id, pad, status="hp_dipakai", reason=str(e), busySince=now, busyFirst=first)
+                    if not it.get("busyFirst"):  # kabari sekali saja
                         notify(job, pad, "hp_dipakai", str(e), label=labels.get(pad, ""))
                     break
                 except Exception as e:

@@ -37,6 +37,11 @@ class StepError(Exception):
     pass
 
 
+BT = "/data/local/tmp/orna_bt"  # waktu terakhir bot menyentuh HP (detik epoch)
+ACT = ('up=$(cut -d. -f1 /proc/uptime); l=$(dumpsys power | grep -m1 mLastUserActivityTime | sed "s/.*=//;s/[^0-9].*//"); '
+       f'n=$(date +%s); b=$(cat {BT} 2>/dev/null || echo 0); a=$((n - up + ${{l:-0}} / 1000))')
+
+
 class HpDipakai(Exception):
     """HP sedang dibuka/disentuh orang → jangan diganggu, minta ditutup dulu."""
 
@@ -80,6 +85,7 @@ class TikTokPoster:
     def __init__(self, vs: VSPhone, pad, out_dir="out", log=print):
         self.vs, self.pad, self.out, self.log = vs, pad, out_dir, log
         self.shots = []
+        self.guard_since = None
         self.on_status = lambda status: None
         os.makedirs(out_dir, exist_ok=True)
         size = self.sh("wm size")
@@ -96,7 +102,20 @@ class TikTokPoster:
 
     # ---------- dasar ----------
     def sh(self, cmd, timeout=120):
-        return self.vs.shell(self.pad, cmd, timeout)
+        if re.search(r"\binput (tap|keyevent|swipe|text)", cmd):
+            # sentuhan bot dicatat di HP (supaya tidak dianggap orang); saat posting, kalau ada orang menyentuh → bot mengalah
+            if self.guard_since:
+                cmd = (f"{ACT}; if [ $a -gt $((b+15)) ] && [ $a -gt {self.guard_since} ]; then echo ORNA_HUMAN $((n-a)); "
+                       f"else {cmd}; date +%s > {BT}; fi")
+            else:
+                cmd = f"{cmd}; date +%s > {BT}"
+        out = self.vs.shell(self.pad, cmd, timeout)
+        if "ORNA_HUMAN" in (out or ""):
+            raise HpDipakai("HP dipakai orang saat bot sedang posting — bot berhenti & posting ditunda otomatis")
+        return out
+
+    def guard(self):
+        self.sh("input keyevent 0")  # cek: ada orang yang memakai HP sejak bot mulai?
 
     def shot(self, name):
         try:
@@ -275,17 +294,20 @@ class TikTokPoster:
                     return self.HELPER
         raise StepError("Share helper gagal dipasang di HP")
 
-    def check_idle(self, minutes=1.5):
-        out = self.sh("cat /proc/uptime; dumpsys power | grep -m1 mLastUserActivityTime")
-        try:
-            up = float(out.split()[0]) * 1000
-            m = re.search(r"mLastUserActivityTime=(\d+)", out)
-            idle = up - int(m.group(1)) if m else None
-        except Exception:
-            idle = None
-        self.log(f"   HP terakhir disentuh: {'?' if idle is None else f'{idle / 1000:.0f} detik lalu'}")
-        if idle is not None and 0 <= idle < minutes * 60000:
-            raise HpDipakai(f"HP sedang dibuka (disentuh {idle / 1000:.0f} detik lalu). Tutup dulu tampilan HP ini di VSPhone, lalu klik Lanjutkan upload.")
+    def check_idle(self, minutes=10):
+        """Sentuhan orang (bukan bot) dalam {minutes} menit terakhir → tunda posting (bot mengalah)."""
+        out = self.sh(ACT + "; echo ORNA $n $a $b")
+        m = re.search(r"ORNA (\d+) (-?\d+) (\d+)", out or "")
+        if not m:
+            self.log("   (status pemakaian HP tidak terbaca)")
+            return
+        n, a, b = map(int, m.groups())
+        human = a > b + 15  # aktivitas terakhir bukan dari bot
+        idle = n - a
+        self.log(f"   HP terakhir disentuh orang: {f'{idle // 60} menit {idle % 60} detik lalu' if human else 'tidak ada (sentuhan terakhir dari bot)'}")
+        if human and 0 <= idle < minutes * 60:
+            raise HpDipakai(f"HP dipakai {idle // 60} menit lalu — posting ditunda otomatis (dicek ulang tiap ±15 menit)")
+        self.guard_since = n  # mulai sekarang, sentuhan orang = bot berhenti
 
     def media_id(self, path, kind="video"):
         out = self.sh(f"content query --uri content://media/external/{kind}/media --projection _id:_data --where \"_data LIKE '%{path.split('/')[-1]}'\"")
@@ -408,7 +430,9 @@ class TikTokPoster:
             self.shot("gagal_caption")
             raise StepError("Kolom caption tidak ditemukan")
         time.sleep(1)
+        self.guard()
         self.vs.input_text(self.pad, caption.rstrip() + " ")  # spasi di akhir menutup saran hashtag
+        self.sh(f"date +%s > {BT}")
         time.sleep(3)
         if "mInputShown=true" in self.sh("dumpsys input_method | grep mInputShown"):
             self.sh("input keyevent 4")  # tutup keyboard / saran hashtag
