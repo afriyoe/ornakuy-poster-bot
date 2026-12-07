@@ -485,8 +485,10 @@ class TikTokPoster:
         field = self.find(nodes, T_CAPTION_HINT) or next((n for n in nodes if "EditText" in n.cls), None)
         if field:
             self.tap_node(field)
-        elif any(n.text in ("Preview", "Pratonton", "Pratinjau") for n in nodes):
+        elif (any(n.text in ("Preview", "Pratonton", "Pratinjau") for n in nodes) or self.find(nodes, T_POST)
+              or len(nodes) < 6):
             # halaman posting foto (Android 10): kolom deskripsi tidak muncul di dump → tap posisi
+            self.save_dump(nodes, "caption_posisi")
             self.log("   kolom deskripsi tap posisi (halaman foto)")
             self.tap(self.w * 0.45, self.h * 0.36)
         else:
