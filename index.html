@@ -202,7 +202,7 @@
   .jl { min-width:140px; } .jr { flex:1; font-size:12px; }
   .st { font-size:11.5px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
   .st.sukses { color:var(--ok); border-color:#245c43; } .st.gagal, .st.cancelled { color:#ff7b7b; border-color:#6b2a2a; }
-  .st.uploading, .st.posting, .st.running, .st.queued { color:var(--info); border-color:#2c3e66; }
+  .st.uploading, .st.posting, .st.running, .st.queued, .st.scrolling { color:var(--info); border-color:#2c3e66; }
   .st.pending, .st.scheduled, .st.hp_dipakai, .st.menunggu { color:var(--warn); border-color:#5a4520; }
   .shots { display:flex; gap:6px; width:100%; padding-left:150px; }
   .shots img { width:50px; aspect-ratio:9/16; object-fit:cover; border-radius:6px; cursor:zoom-in; background:#222; }
@@ -760,7 +760,7 @@ async function combinedBlob(o) {
 
 // ---- Auto Post VSPhone ----
 let ap = null, apSel = null, apBusy = false, apTimer = null, apOpen = {}, apDirty = false;
-const AP_ST = { pending:'⏳ menunggu', uploading:'⬆ upload', posting:'📱 posting', sukses:'✓ sukses', gagal:'✗ gagal', hp_dipakai:'⚠ HP dipakai',
+const AP_ST = { pending:'⏳ menunggu', uploading:'⬆ upload', posting:'📱 posting', sukses:'✓ sukses', gagal:'✗ gagal', hp_dipakai:'⚠ HP dipakai', scrolling:'👀 scrolling', dilewati:'⏭ dilewati',
   scheduled:'🗓 terjadwal', queued:'⏳ antre', running:'▶ berjalan', done:'selesai', menunggu:'⚠ menunggu kamu', cancelled:'dibatalkan' };
 const apCall = b => drive(b);
 function apLoad() {
@@ -806,7 +806,7 @@ function renderAuto() {
       <div class="devhead">
         <input type="checkbox" class="big" data-dev="${i}" data-k="on" ${d.on ? 'checked' : ''} title="Ikut jadwal otomatis">
         <button class="devname" data-devtoggle="${esc(d.pad)}"><b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span>
-          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}${d.provider === 'vmos' ? '<span class="st">VMOS</span>' : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
+          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}${d.provider === 'vmos' ? '<span class="st">VMOS</span>' : ''}${d.warm ? (w => `<span class="st scrolling" title="Scrolling otomatis hari ini: sesi / video ditonton / like">👀 ${w.n || 0}/${(ap.warmCfg || {}).perDay || 4} · ${w.likes || 0} like</span>`)((ap.warm || {})[d.pad] || {}) : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
         <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(offName(offOf(d, i)))}${pl.folder ? ' · ' + esc(pl.folder) : ''}</span>
         <button class="iconbtn detbtn" data-devtoggle="${esc(d.pad)}">${open ? '▴ Tutup' : '⚙ Atur caption & foto slide'}</button>
         <div class="chips2">${apSlots(d).slice().sort((a, b) => a.time < b.time ? -1 : 1).map(s => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {};
@@ -820,6 +820,10 @@ function renderAuto() {
           <label>Folder bahan<select data-dev="${i}" data-k="offset">${offOpts(offOf(d, i))}</select></label>
           <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
           <label>Layanan cloud phone<select data-dev="${i}" data-k="provider"><option value="vsphone" ${d.provider !== 'vmos' ? 'selected' : ''}>VSPhone</option><option value="vmos" ${d.provider === 'vmos' ? 'selected' : ''}>VMOS Cloud</option></select></label>
+          <label class="wide chk"><input type="checkbox" data-dev="${i}" data-k="warm" ${d.warm ? 'checked' : ''}>&nbsp;<b>👀 Scrolling otomatis saat HP kosong</b>
+            <span class="muted" style="font-size:11.5px">&nbsp;— cari kata kunci, tonton, like ±30%, scroll · maks ${(ap.warmCfg || {}).perDay || 4} sesi/hari (8–14 menit), jam 08–23, tidak dekat jadwal posting, berhenti kalau HP disentuh</span></label>
+          ${d.warm ? `<label>Kata kunci scrolling<input type="text" data-dev="${i}" data-k="warmKw" value="${esc(d.warmKw || '')}" placeholder="roblox outfit ideas"></label>
+          <label>&nbsp;<button class="iconbtn" data-warmnow="${esc(d.pad)}">▶ Coba scrolling sekarang</button></label>` : ''}
         </div>
         <h4>Daftar posting harian</h4>
         <div class="slotlist">${apSlots(d).map((s, si) => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {}; return `<div class="slotrow">
@@ -859,7 +863,7 @@ function renderAuto() {
   </div>`;
 }
 function apJob(j) {
-  const title = j.type === 'prefetch' ? '📥 Siapkan bahan harian di HP' : j.type === 'slide' ? '🖼 Foto slide' : (j.video ? esc(j.video.name) : '🎬 Video');
+  const title = j.type === 'warm' ? '👀 Scrolling otomatis' + (j.items && j.pads && j.items[j.pads[0]] && j.items[j.pads[0]].keyword ? ' · ' + esc(j.items[j.pads[0]].keyword) : '') : j.type === 'prefetch' ? '📥 Siapkan bahan harian di HP' : j.type === 'slide' ? '🖼 Foto slide' : (j.video ? esc(j.video.name) : '🎬 Video');
   return `<div class="job"><div class="aprow"><b>${j.auto ? '⏰ ' + esc(j.slot) + ' · ' : ''}${title}</b>
      <span class="st ${esc(j.status)}">${AP_ST[j.status] || esc(j.status)}</span>${j.dryRun ? '<span class="st">dry run</span>' : ''}
      <span class="muted" style="font-size:12px">${apFmt(j.when || j.created)}</span>
@@ -894,6 +898,9 @@ async function onAutoClick(e) {
   const hd = e.target.closest('.devhead'); if (hd && !e.target.closest('input,button,select') ) { const t = hd.querySelector('[data-devtoggle]'); if (t) { apOpen[t.dataset.devtoggle] = !apOpen[t.dataset.devtoggle]; render(); return true; } }
   const tg = e.target.closest('[data-devtoggle]'); if (tg) { apOpen[tg.dataset.devtoggle] = !apOpen[tg.dataset.devtoggle]; render(); return true; }
   const sa = e.target.closest('[data-slotadd]'); if (sa) { const d = ap.devices[+sa.dataset.slotadd]; apSlots(d).push({ time: sa.dataset.type === 'slide' ? '19:00' : '20:00', type: sa.dataset.type, on:true }); apDirty = true; render(); toast('Atur jamnya lalu 💾 Simpan semua', 3000); return true; }
+  const wn = e.target.closest('[data-warmnow]'); if (wn) { if (apDirty) { toast('Klik 💾 Simpan semua dulu, lalu coba lagi', 4000); return true; }
+    wn.disabled = true; apCall({ action:'vs_warm_now', pad: wn.dataset.warmnow }).then(() => { toast('▶ Scrolling dimulai — status muncul di 📜 Riwayat (±1 menit)', 5000); apLoad(); })
+      .catch(err => { wn.disabled = false; toast('Gagal: ' + err.message, 5000); }); return true; }
   const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); apDirty = true; render(); return true; }
   if (e.target.closest('#apSaveAll')) {
     const auto = { on:$('apOn').checked, delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked, capV:$('apCapDef').value };
@@ -1196,7 +1203,8 @@ $('main').addEventListener('change', e => {
   if (e.target.id === 'apFile' && e.target.files[0]) { apUpload(e.target.files[0]); return; }
   if (e.target.dataset.tpl !== undefined && e.target.files[0]) { apTemplate(+e.target.dataset.tpl, e.target.files[0]); return; }
   const sl = e.target.closest('[data-slot]'); if (sl) { const x = apSlots(ap.devices[+sl.dataset.slot])[+sl.dataset.si]; const k = sl.dataset.k; x[k] = k === 'on' ? sl.checked : sl.value; apDirty = true; render(); return; }
-  const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = k === 'on' ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); apDirty = true; }
+  const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = (k === 'on' || k === 'warm') ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); apDirty = true; }
+  if (d && d.dataset.k === 'warm') render();
   if (e.target.id === 'apOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
 });
 $('refresh').onclick = () => { toast('Memuat ulang…', 1000); loadAll(); };
