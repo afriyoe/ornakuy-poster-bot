@@ -226,11 +226,9 @@
   <div class="row2">
     <div class="tabs" id="tabs">
       <button data-f="new" class="on">Baru <span class="n" id="nNew">0</span></button>
-      <button data-f="seen">Pernah di-generate <span class="n" id="nSeen">0</span></button>
       <button data-f="results">Hasil generate <span class="n" id="nRes">0</span></button>
       <button data-f="videos">Video Konten <span class="n" id="nVid">0</span></button>
-      <button data-f="post">Jadwal Posting</button>
-      <button data-f="auto">🤖 Auto Post</button>
+      <button data-f="auto">🤖 Auto Posting</button>
     </div>
     <input type="search" id="q" placeholder="Cari kode…" autocomplete="off">
   </div>
@@ -360,7 +358,6 @@ async function loadAll() {
   if (c.url && c.pin) {
     try { const j = await drive({ action:'list' }); driveDone = j.done || {}; driveFiles = j.files || []; todayName = j.today || ''; rootUrl = j.rootUrl || ''; }
     catch (e) { toast('Drive: ' + e.message, 3500); }
-    drive({ action:'plan_get' }).then(j => { plan = j.plan || {}; if (tab === 'post') render(); }).catch(() => {});
     drive({ action:'videos' }).then(v => { videoGroups = v.groups || []; render(); }).catch(e => { videoGroups = []; if (tab === 'videos') toast('Video: ' + e.message, 4000); render(); });
   }
   render();
@@ -376,7 +373,7 @@ function render() {
     ...driveFiles.map(f => ({ ...f, src:'drive' })),
     ...legacy.filter(x => !driveDone[x.code]).map(x => ({ code:x.code, folder:'Lama (GitHub)', src:'github', file:x.file, t:0 }))
   ];
-  $('nNew').textContent = newList.length; $('nSeen').textContent = seenList.length; $('nRes').textContent = results.length;
+  $('nNew').textContent = newList.length; $('nRes').textContent = results.length;
   const tmr = (videoGroups || []).find(g => { const d = parseFolderDate(g.folder); return d && dayDiff(d) === 1; });
   $('nVid').textContent = tmr ? tmr.files.length : 0;
   const hints = {
