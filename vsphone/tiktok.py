@@ -36,6 +36,12 @@ T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "W
 T_SEARCH = ["Search", "Cari", "Telusuri", "Carian", "Penelusuran", "Pencarian"]
 T_LIKED = ["Unlike", "Liked", "Batal suka", "Batalkan suka", "Disukai", "Tidak suka lagi", "Nyahsuka"]
 T_LIKE = ["Like", "Suka", "Sukai", "Menyukai"]
+# Tarik data Promosi (akun utama)
+T_PROMO = ["Promosi", "Promote", "Promosikan"]
+T_TOOLS = ["Alat kreator", "Creator tools", "Alat bisnis", "Business tools", "Rangkaian bisnis", "Business suite", "TikTok Studio", "Alat pembuat"]
+T_ORDERS = ["Riwayat pesanan", "Order history", "Semua pesanan", "All orders"]
+T_MORE = ["Lihat lainnya", "Lihat semua", "Muat lebih banyak", "See more", "View all", "Load more"]
+PROMO_WORDS = re.compile(r"biaya\s*iklan|riwayat\s*pesanan|tayangan\s*video|promosikan\s*lagi|order\s*history|ad\s*spend", re.I)
 
 
 class StepError(Exception):
@@ -300,7 +306,9 @@ class TikTokPoster:
         raise StepError("Share helper gagal dipasang di HP")
 
     def check_idle(self, minutes=10):
-        """Sentuhan orang (bukan bot) dalam {minutes} menit terakhir → tunda posting (bot mengalah)."""
+        """(TIDAK DIPAKAI LAGI: HP khusus bot. Ketikan caption lewat API VSPhone ikut tercatat sebagai 'sentuhan orang'
+        sehingga posting sering tertunda padahal tidak ada yang memakai HP.)
+        Sentuhan orang (bukan bot) dalam {minutes} menit terakhir → tunda posting (bot mengalah)."""
         out = self.sh(ACT + "; echo ORNA $n $a $b")
         m = re.search(r"ORNA (\d+) (-?\d+) (\d+)", out or "")
         if not m:
@@ -471,7 +479,6 @@ class TikTokPoster:
             self.tap_node(field)
         self.guard()
         self.vs.input_text(self.pad, keyword)
-        self.sh(f"date +%s > {BT}")
         time.sleep(2)
         self.sh("input keyevent 66")  # Enter → cari
         time.sleep(6)
@@ -501,15 +508,20 @@ class TikTokPoster:
     def warm(self, keyword, minutes=10.0, like_rate=0.3, like=True):
         """Tonton hasil pencarian {keyword} selama ±{minutes} menit, like sebagian video, lalu tutup TikTok."""
         self.warm_stats = {"watched": 0, "likes": 0}
+        stop = getattr(self, "stop_event", None)  # di-set worker saat ada posting untuk HP ini → berhenti secepatnya
         self.on_status("scrolling")
         self.log(f"Scrolling: cari '{keyword}' ±{minutes:.0f} menit · like {'±' + str(int(like_rate * 100)) + '%' if like else 'mati (dry run)'}")
         self.launch_tiktok()
         try:
             self.open_search(keyword)
             end = time.time() + minutes * 60
-            while time.time() < end:
+            while time.time() < end and not (stop and stop.is_set()):
                 watch = random.uniform(4, 14) if random.random() < 0.7 else random.uniform(15, 40)
-                time.sleep(watch)
+                if stop and stop.wait(watch):
+                    self.log("   dihentikan: ada posting untuk HP ini")
+                    break
+                if not stop:
+                    time.sleep(watch)
                 self.warm_stats["watched"] += 1
                 if like and random.random() < like_rate and self.like_current():
                     self.warm_stats["likes"] += 1
@@ -525,6 +537,104 @@ class TikTokPoster:
                 pass
         self.log(f"   selesai: {self.warm_stats['watched']} video ditonton, {self.warm_stats['likes']} like")
         return self.warm_stats
+
+    # ---------- tarik data Promosi: halaman Promosi → Riwayat pesanan → screenshot sambil digulir ----------
+    @staticmethod
+    def page_text(nodes):
+        return " ".join(f"{n.text} {n.desc}" for n in nodes)
+
+    def open_promote(self):
+        # 1) link tiktok.com/promote, dibuka langsung oleh aplikasi TikTok
+        self.sh(f"am start -a android.intent.action.VIEW -d 'https://www.tiktok.com/promote' -p {PKG} >/dev/null 2>&1")
+        time.sleep(12)
+        nodes = self.dump()
+        if self.tiktok_on_top() and PROMO_WORDS.search(self.page_text(nodes)):
+            self.log("   halaman Promosi terbuka lewat link")
+            return nodes
+        # 2) Profil → menu ☰ → (Alat kreator) → Promosi
+        self.log("   lewat menu Profil → Promosi")
+        self.sh(f"am force-stop {PKG}")
+        self.launch_tiktok()
+        nodes = self.dump()
+        prof = self.find([n for n in nodes if n.y1 > self.h * 0.85], ["Profil", "Profile"], exact=True)
+        self.tap(*(prof.center if prof else (self.w * 0.9, self.h * 0.965)))
+        time.sleep(5)
+        nodes = self.dump()
+        self.dismiss_popups(nodes)
+        menu = self.find([n for n in nodes if n.y1 < self.h * 0.12 and n.x1 > self.w * 0.7],
+                         ["Menu", "Lainnya", "More", "Pengaturan", "Settings", "Opsi", "Options"])
+        self.tap(*(menu.center if menu else (self.w * 0.93, self.h * 0.06)))
+        time.sleep(3)
+        for _ in range(3):
+            nodes = self.dump()
+            p = self.find(nodes, T_PROMO, exact=True)
+            if p:
+                self.tap_node(p)
+                time.sleep(10)
+                return self.dump()
+            t = self.find(nodes, T_TOOLS)
+            if not t:
+                break
+            self.tap_node(t)
+            time.sleep(4)
+        self.save_dump(nodes, "menu_promosi")
+        self.shot("gagal_menu_promosi")
+        raise StepError("Menu Promosi tidak ditemukan di Profil")
+
+    def promo_shots(self, max_pages=15):
+        """Screenshot halaman Promosi → Riwayat pesanan dari atas sampai bawah. Kembalikan daftar file screenshot."""
+        self.on_status("promosi")
+        self.log("Promosi: buka halaman Promosi TikTok…")
+        self.sh(f"am force-stop {PKG}")
+        time.sleep(2)
+        try:
+            nodes = self.open_promote()
+            for _ in range(2):  # kadang ada popup / tur fitur di halaman Promosi
+                if not self.dismiss_popups(nodes):
+                    break
+                nodes = self.dump()
+            o = self.find(nodes, T_ORDERS)
+            if o:
+                self.log("   buka Riwayat pesanan")
+                self.tap_node(o)
+                time.sleep(6)
+                nodes = self.dump()
+            if nodes and not PROMO_WORDS.search(self.page_text(nodes)):
+                self.save_dump(nodes, "bukan_promosi")
+                self.shot("gagal_bukan_promosi")
+                raise StepError("Halaman Promosi tidak terbaca (tidak ada kata Biaya iklan / Riwayat pesanan)")
+            shots, prev_sig, prev_size, same = [], None, 0, 0
+            for i in range(max_pages):
+                path = self.shot(f"promosi_{i + 1:02d}")
+                if path:
+                    shots.append(path)
+                more = self.find(nodes, T_MORE)
+                if more and more.y1 > self.h * 0.5:  # tombol "Lihat lainnya" di bawah → muat pesanan berikutnya
+                    self.tap_node(more)
+                    time.sleep(4)
+                x = int(self.w * 0.5)
+                self.sh(f"input swipe {x} {int(self.h * 0.78)} {x} {int(self.h * 0.38)} 600")  # geser ±40%: tiap screenshot tumpang tindih
+                time.sleep(3)
+                nodes = self.dump(tries=2)
+                sig = "|".join(sorted(n.text for n in nodes if n.text))
+                size = os.path.getsize(path) if path else 0
+                if (sig and sig == prev_sig) or (not sig and prev_size and abs(size - prev_size) < prev_size * 0.003):
+                    same += 1
+                    if same >= 1:
+                        self.log("   sudah sampai bawah")
+                        break
+                else:
+                    same = 0
+                prev_sig, prev_size = sig or prev_sig, size
+            self.log(f"   {len(shots)} screenshot Promosi")
+            if not shots:
+                raise StepError("Screenshot Promosi gagal diambil")
+            return shots
+        finally:
+            try:
+                self.sh(f"input keyevent 3; am force-stop {PKG}")
+            except Exception:
+                pass
 
     # ---------- link postingan terbaru (Profil → video pertama → Bagikan → Salin link) ----------
     def read_clipboard(self):
