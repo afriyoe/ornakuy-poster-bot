@@ -194,6 +194,28 @@ def run_job(job_id, only_pad=None, media=None):
                 print(f"Jeda {wait / 60:.1f} menit sebelum {pad}…")
                 update(job_id, pad, status="pending", reason=f"menunggu jeda {wait / 60:.0f} menit")
                 time.sleep(wait)
+            if kind == "warm":  # scrolling otomatis saat HP kosong: 1 kali jalan, tanpa ulang & tanpa Discord
+                p = None
+                try:
+                    pv = providers.get(pad, "vsphone")
+                    vs = clients.get(pv) or clients.setdefault(pv, VSPhone(provider=pv))
+                    p = TikTokPoster(vs, pad, f"out/{job_id}_{pad}_warm")
+                    p.on_status = lambda s, pad=pad: update(job_id, pad, status=s)
+                    p.check_idle()
+                    st = p.warm(it.get("keyword") or "roblox outfit ideas", float(it.get("minutes") or 10),
+                                float(it.get("likeRate") or 0.3), like=not job.get("dryRun"))
+                    update(job_id, pad, status="sukses", watched=st["watched"], likes=st["likes"],
+                           reason=f"{st['watched']} video ditonton · {st['likes']} like")
+                except HpDipakai as e:
+                    st = getattr(p, "warm_stats", None) or {"watched": 0, "likes": 0}
+                    print(f"⏭ {pad}: {e}")
+                    update(job_id, pad, status="dilewati", watched=st["watched"], likes=st["likes"],
+                           reason="HP dipakai orang — scrolling dihentikan" + (f" ({st['watched']} video, {st['likes']} like)" if st["watched"] else ""))
+                except Exception as e:
+                    traceback.print_exc()
+                    update(job_id, pad, status="gagal", reason=str(e)[:200],
+                           shots=send_shots(job_id, pad, sorted(glob.glob(f"out/{job_id}_{pad}_warm/*.jpg"))))
+                continue
             caption = vary_caption(it.get("caption") if it.get("caption") is not None else job.get("caption", ""), job.get("spin"))
             for attempt in range(MAX_RETRY + 1):
                 out = f"out/{job_id}_{pad}_{attempt}"
