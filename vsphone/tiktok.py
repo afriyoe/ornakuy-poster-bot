@@ -9,6 +9,7 @@ Tombol dicari lewat uiautomator dump (teks / content-desc / resource-id), bukan 
 Screenshot disimpan di folder `out` setiap langkah penting.
 """
 import os
+import random
 import re
 import time
 import urllib.parse
@@ -31,6 +32,10 @@ T_CAPTION_HINT = ["Tambahkan deskripsi", "Tambah penerangan", "Tambahkan keteran
 T_POPUP = ["Izinkan", "IZINKAN", "Allow", "ALLOW", "Saat aplikasi digunakan", "While using the app",
            "Tidak sekarang", "Not now", "SEMASA MENGGUNAKAN APL", "Semasa menggunakan apl", "Benarkan", "BENARKAN", "Bukan sekarang", "Langkau", "Faham", "Lain kali", "Nanti", "Later", "Lewati", "Skip",
            "Mengerti", "Oke", "OK", "Got it", "Tolak", "Decline", "Jangan benarkan", "Jangan izinkan", "Don't allow", "Do not allow", "Batalkan pembaruan"]  # JANGAN "Close": itu tombol X editor
+# Scrolling otomatis (saat HP kosong)
+T_SEARCH = ["Search", "Cari", "Telusuri", "Carian", "Penelusuran", "Pencarian"]
+T_LIKED = ["Unlike", "Liked", "Batal suka", "Batalkan suka", "Disukai", "Tidak suka lagi", "Nyahsuka"]
+T_LIKE = ["Like", "Suka", "Sukai", "Menyukai"]
 
 
 class StepError(Exception):
@@ -451,6 +456,75 @@ class TikTokPoster:
             self.log(f"   sudah ada di HP: {f.split('/')[-1]}")
             return f
         return self.upload_video(url_fn(), name)
+
+    # ---------- scrolling otomatis: cari kata kunci → tonton, like sebagian, scroll ----------
+    def open_search(self, keyword):
+        nodes = self.dump()
+        self.dismiss_popups(nodes)
+        btn = self.find([n for n in nodes if n.y1 < self.h * 0.15], T_SEARCH)
+        self.log(f"   buka pencarian{'' if btn else ' (posisi kanan atas)'}")
+        self.tap(*(btn.center if btn else (self.w * 0.92, self.h * 0.06)))
+        time.sleep(3)
+        nodes = self.dump()
+        field = next((n for n in nodes if "EditText" in n.cls), None)
+        if field:
+            self.tap_node(field)
+        self.guard()
+        self.vs.input_text(self.pad, keyword)
+        self.sh(f"date +%s > {BT}")
+        time.sleep(2)
+        self.sh("input keyevent 66")  # Enter → cari
+        time.sleep(6)
+        nodes = self.dump()
+        if self.dismiss_popups(nodes):
+            nodes = self.dump()
+        tiles = [n for n in nodes if n.clickable and n.y1 > self.h * 0.18 and (n.x2 - n.x1) < self.w * 0.6 and (n.y2 - n.y1) > self.h * 0.15]
+        if not tiles:
+            self.save_dump(nodes, "hasil_cari")
+            self.shot("hasil_cari")
+            raise StepError("Hasil pencarian tidak terbaca")
+        self.tap_node(sorted(tiles, key=lambda n: (n.y1, n.x1))[0])
+        time.sleep(4)
+
+    def like_current(self):
+        """Like video yang sedang diputar lewat tombol hati di kanan. Tidak menekan kalau sudah di-like / layar tidak terbaca."""
+        nodes = self.dump(tries=2)
+        right = [n for n in nodes if n.x1 > self.w * 0.75 and self.h * 0.25 < n.y1 < self.h * 0.85]
+        if not right or self.find(right, T_LIKED):
+            return False
+        btn = self.find(right, T_LIKE)
+        if not btn:
+            return False
+        self.tap_node(btn)
+        return True
+
+    def warm(self, keyword, minutes=10.0, like_rate=0.3, like=True):
+        """Tonton hasil pencarian {keyword} selama ±{minutes} menit, like sebagian video, lalu tutup TikTok."""
+        self.warm_stats = {"watched": 0, "likes": 0}
+        self.on_status("scrolling")
+        self.log(f"Scrolling: cari '{keyword}' ±{minutes:.0f} menit · like {'±' + str(int(like_rate * 100)) + '%' if like else 'mati (dry run)'}")
+        self.launch_tiktok()
+        try:
+            self.open_search(keyword)
+            end = time.time() + minutes * 60
+            while time.time() < end:
+                watch = random.uniform(4, 14) if random.random() < 0.7 else random.uniform(15, 40)
+                time.sleep(watch)
+                self.warm_stats["watched"] += 1
+                if like and random.random() < like_rate and self.like_current():
+                    self.warm_stats["likes"] += 1
+                    time.sleep(random.uniform(1, 4))
+                x = int(self.w * random.uniform(0.4, 0.6))
+                self.sh(f"input swipe {x} {int(self.h * random.uniform(0.72, 0.82))} {x + random.randint(-30, 30)} "
+                        f"{int(self.h * random.uniform(0.18, 0.28))} {random.randint(220, 450)}")
+                time.sleep(random.uniform(1, 2.5))
+        finally:
+            try:
+                self.sh(f"input keyevent 3; am force-stop {PKG}")
+            except Exception:
+                pass
+        self.log(f"   selesai: {self.warm_stats['watched']} video ditonton, {self.warm_stats['likes']} like")
+        return self.warm_stats
 
     # ---------- link postingan terbaru (Profil → video pertama → Bagikan → Salin link) ----------
     def read_clipboard(self):
