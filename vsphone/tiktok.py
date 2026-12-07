@@ -8,6 +8,7 @@ Alur:
 Tombol dicari lewat uiautomator dump (teks / content-desc / resource-id), bukan koordinat tetap.
 Screenshot disimpan di folder `out` setiap langkah penting.
 """
+import io
 import os
 import random
 import re
@@ -170,6 +171,34 @@ class TikTokPoster:
         with open(p, "w", encoding="utf-8") as f:
             for n in nodes:
                 f.write(f"{n.label()!r:40} id={n.rid} cls={n.cls.split('.')[-1]} click={n.clickable} [{n.x1},{n.y1},{n.x2},{n.y2}]\n")
+
+    def red_button(self, y_from=0.8):
+        """Cari tombol merah TikTok (Next / Post, #FE2C55) di screenshot bagian bawah layar → titik tengahnya.
+        Dipakai saat layar tidak terbaca (video diputar) supaya tidak menebak posisi tetap — tata letak tiap HP bisa beda."""
+        try:
+            from PIL import Image
+            img = Image.open(io.BytesIO(requests.get(self.vs.screenshot_url(self.pad), timeout=60).content)).convert("RGB")
+        except Exception as e:
+            self.log(f"   (cek warna tombol gagal: {e})")
+            return None
+        W, H = img.size
+        small = img.resize((max(1, W // 4), max(1, H // 4)))
+        w, h = small.size
+        px = small.load()
+        xs, ys = [], []
+        for y in range(int(h * y_from), h):
+            for x in range(w):
+                r, g, b = px[x, y]
+                if r > 200 and g < 110 and b < 150 and r - g > 120:
+                    xs.append(x)
+                    ys.append(y)
+        if len(xs) < 25:
+            return None
+        xs.sort()
+        ys.sort()
+        cx, cy = xs[len(xs) // 2] / w * self.w, ys[len(ys) // 2] / h * self.h
+        self.log(f"   tombol merah terlihat di ({int(cx)},{int(cy)})")
+        return cx, cy
 
     def tap(self, x, y):
         self.sh(f"input tap {int(x)} {int(y)}")
@@ -742,8 +771,10 @@ class TikTokPoster:
                     self.wait_and_tap(T_NEXT, "berikutnya_1", timeout=12)
                 except StepError:
                     self.shot("editor_sebelum_next")
-                    self.log("   tap tombol Next di kanan bawah (posisi)")
-                    self.tap(self.w * 0.86, self.h * 0.95)
+                    pos = self.red_button()
+                    if not pos:
+                        self.log("   tap tombol Next di kanan bawah (posisi)")
+                    self.tap(*(pos or (self.w * 0.86, self.h * 0.95)))
                     time.sleep(4)
                     self.shot("setelah_next")
             else:
@@ -768,8 +799,13 @@ class TikTokPoster:
                 if dry_run:
                     self.log("6. DRY RUN: tombol Post tidak terbaca di data layar (cek screenshot), TIDAK ditekan")
                     return "dry_run_ok"
-                self.log("   tombol Post tidak terbaca, tap posisi kanan bawah")
-                btn = Node("Post(posisi)", "", "", "", "true", f"[{int(self.w * .66)},{int(self.h * .92)}][{int(self.w * .96)},{int(self.h * .97)}]")
+                pos = self.red_button(0.75)
+                if pos:
+                    x, y = int(pos[0]), int(pos[1])
+                    btn = Node("Post(warna)", "", "", "", "true", f"[{x - 5},{y - 5}][{x + 5},{y + 5}]")
+                else:
+                    self.log("   tombol Post tidak terbaca, tap posisi kanan bawah")
+                    btn = Node("Post(posisi)", "", "", "", "true", f"[{int(self.w * .66)},{int(self.h * .92)}][{int(self.w * .96)},{int(self.h * .97)}]")
             if dry_run:
                 self.log(f"6. DRY RUN: tombol '{btn.label()}' ditemukan, TIDAK ditekan ✓")
                 self.shot("dry_run_siap_posting")
