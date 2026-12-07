@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from client import VSPhone  # noqa: E402
 from source import TempHost, download_drive, drive  # noqa: E402
 from tiktok import TikTokPoster  # noqa: E402
+import instagram  # noqa: E402
 
 MAX_RETRY = 2
 FINAL = ("sukses", "gagal")
@@ -78,7 +79,7 @@ def post_link(user, since, tries=4):
     return None
 
 
-def notify(job, pad, status, reason="", files=(), label="", since=None):
+def notify(job, pad, status, reason="", files=(), label="", since=None, link=None):
     """Kirim hasil ke Discord (secret DISCORD_WEBHOOK_VSPHONE) + screenshot bukti."""
     url = os.environ.get("DISCORD_WEBHOOK_VSPHONE", "")
     if not url:
@@ -101,7 +102,9 @@ def notify(job, pad, status, reason="", files=(), label="", since=None):
     m = re.search(r"@([\w.]+)", label or "")
     if status == "sukses":
         files = ()  # sukses: kirim link postingan, bukan screenshot
-        if m:
+        if link:
+            fields.insert(0, {"name": "Link postingan", "value": link, "inline": False})
+        elif m:
             link = None if job.get("dryRun") else post_link(m.group(1), since or time.time())
             fields.insert(0, {"name": "Link postingan" if link else "Cek postingan (profil)",
                               "value": link or f"https://www.tiktok.com/@{m.group(1)}", "inline": False})
@@ -185,8 +188,9 @@ def run_job(job_id, only_pad=None, media=None):
         st = drive({"action": "vs_state"})
         labels = {d["pad"]: (d.get("label") or d["pad"]) + (" " + d["name"] if d.get("name") else "") for d in st.get("devices", [])}
         providers = {d["pad"]: d.get("provider") or "vsphone" for d in st.get("devices", [])}
+        devs = {d["pad"]: d for d in st.get("devices", [])}
     except Exception:
-        labels, providers = {}, {}
+        labels, providers, devs = {}, {}, {}
     clients, clients_lock = {}, threading.Lock()
 
     def client(pad):
@@ -215,6 +219,8 @@ def run_job(job_id, only_pad=None, media=None):
             if fresh.get("cancel"):
                 update(job_id, pad, status="gagal", reason="dibatalkan")
                 return
+            if providers.get(pad) == "instagram":
+                return do_ig(pad, it)
             if kind == "promo":
                 return do_promo(pad)
             if kind == "warm":
@@ -222,6 +228,61 @@ def run_job(job_id, only_pad=None, media=None):
             do_post(pad, it)
         finally:
             lock.release()
+
+    def ig_token(pad):
+        d = devs.get(pad) or {}
+        tok = (d.get("igToken") or "").strip()
+        if not tok:
+            raise RuntimeError("Token Instagram belum diisi (dashboard → akun Instagram → Token)")
+        if time.time() * 1000 - (d.get("igTokenAt") or 0) > 7 * 864e5:  # perpanjang tiap ±7 hari (berlaku 60 hari)
+            try:
+                new = instagram.refresh(tok)
+                cur = drive({"action": "vs_state"}).get("devices", [])
+                for x in cur:
+                    if x.get("pad") == pad:
+                        x["igToken"], x["igTokenAt"] = new, int(time.time() * 1000)
+                drive({"action": "vs_devices_set", "devices": cur})
+                print(f"   token Instagram {pad} diperpanjang 60 hari")
+                tok = new
+            except Exception as e:
+                print("   (token belum bisa diperpanjang:", e, ")")
+        return tok
+
+    def do_ig(pad, it):  # Instagram: posting langsung lewat API resmi, tanpa HP
+        if kind in ("prefetch", "warm", "promo"):
+            update(job_id, pad, status="sukses", reason="tidak perlu untuk Instagram")
+            return
+        if kind == "slide":
+            update(job_id, pad, status="gagal", reason="Akun Instagram hanya untuk Reels (video)")
+            return
+        caption = vary_caption(it.get("caption") if it.get("caption") is not None else job.get("caption", ""), job.get("spin"))
+        v = it.get("video") or job.get("video") or {}
+        path = f"/tmp/ig_{job_id}_{v.get('id', 'x')[:12]}{os.path.splitext(v.get('name') or '')[1] or '.mp4'}"
+        for attempt in range(MAX_RETRY + 1):
+            try:
+                update(job_id, pad, status="uploading", reason=f"percobaan {attempt + 1}" if attempt else "")
+                tok = ig_token(pad)
+                if not os.path.exists(path):
+                    print(f"   ambil video dari Drive: {v.get('name')}")
+                    download_drive(v["id"], path)
+                update(job_id, pad, status="posting")
+                res = instagram.post_reel(tok, path, caption, dry_run=job.get("dryRun", True))
+                update(job_id, pad, status="sukses", link=None if res == "dry_run_ok" else res,
+                       reason="dry run: video diproses Instagram tapi tidak dipublish" if res == "dry_run_ok" else res)
+                print(f"✓ {pad}: {res}")
+                notify(job, pad, "sukses", label=labels.get(pad, ""), link=None if res == "dry_run_ok" else res)
+                return
+            except Exception as e:
+                err = str(e)[:200]
+                traceback.print_exc()
+                print(f"✗ {pad} percobaan {attempt + 1}: {err}")
+                if attempt == MAX_RETRY or "Token" in err:
+                    update(job_id, pad, status="gagal", reason=err)
+                    notify(job, pad, "gagal", err, label=labels.get(pad, ""))
+                    return
+                time.sleep(30)
+        if os.path.exists(path):
+            os.remove(path)
 
     def do_promo(pad):  # tarik data Promosi TikTok (akun utama) → screenshot ke Drive "VSPhone Promosi"
         try:

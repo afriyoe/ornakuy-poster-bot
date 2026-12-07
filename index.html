@@ -803,7 +803,7 @@ function renderAuto() {
       <div class="devhead">
         <input type="checkbox" class="big" data-dev="${i}" data-k="on" ${d.on ? 'checked' : ''} title="Ikut jadwal otomatis">
         <button class="devname" data-devtoggle="${esc(d.pad)}"><b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span>
-          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}${d.provider === 'vmos' ? '<span class="st">VMOS</span>' : ''}${d.warm ? (w => `<span class="st scrolling" title="Scrolling otomatis hari ini: sesi / video ditonton / like">👀 ${w.n || 0}/${(ap.warmCfg || {}).perDay || 4} · ${w.likes || 0} like</span>`)((ap.warm || {})[d.pad] || {}) : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
+          ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}${d.provider === 'vmos' ? '<span class="st">VMOS</span>' : ''}${d.provider === 'instagram' ? '<span class="st">📸 Instagram</span>' : ''}${d.warm ? (w => `<span class="st scrolling" title="Scrolling otomatis hari ini: sesi / video ditonton / like">👀 ${w.n || 0}/${(ap.warmCfg || {}).perDay || 4} · ${w.likes || 0} like</span>`)((ap.warm || {})[d.pad] || {}) : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
         <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(offName(offOf(d, i)))}${pl.folder ? ' · ' + esc(pl.folder) : ''}</span>
         <button class="iconbtn detbtn" data-devtoggle="${esc(d.pad)}">${open ? '▴ Tutup' : '⚙ Atur caption & foto slide'}</button>
         <div class="chips2">${apSlots(d).slice().sort((a, b) => a.time < b.time ? -1 : 1).map(s => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {};
@@ -812,15 +812,17 @@ function renderAuto() {
       ${open ? `<div class="devbody">
         <div class="devgrid">
           <label>Label<input type="text" data-dev="${i}" data-k="label" value="${esc(d.label || '')}"></label>
-          <label>@akun TikTok<input type="text" data-dev="${i}" data-k="name" value="${esc(d.name || '')}"></label>
+          <label>@akun ${d.provider === 'instagram' ? 'Instagram' : 'TikTok'}<input type="text" data-dev="${i}" data-k="name" value="${esc(d.name || '')}"></label>
           <label>Region / bahasa<input type="text" data-dev="${i}" data-k="region" value="${esc(d.region || '')}" placeholder="ID / TH / EN"></label>
           <label>Folder bahan<select data-dev="${i}" data-k="offset">${offOpts(offOf(d, i))}</select></label>
+          ${d.provider === 'instagram' ? `<label class="wide">Token Instagram (API resmi Meta) <span class="muted" style="font-size:11.5px">— ${d.igToken ? '✓ tersimpan, diperpanjang otomatis' : 'belum diisi'}</span>
+            <input type="password" data-dev="${i}" data-k="igToken" value="${esc(d.igToken || '')}" autocomplete="off" placeholder="tempel token dari Meta for Developers"></label>` : `
           <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
-          <label>Layanan cloud phone<select data-dev="${i}" data-k="provider"><option value="vsphone" ${d.provider !== 'vmos' ? 'selected' : ''}>VSPhone</option><option value="vmos" ${d.provider === 'vmos' ? 'selected' : ''}>VMOS Cloud</option></select></label>
-          <label class="wide chk"><input type="checkbox" data-dev="${i}" data-k="warm" ${d.warm ? 'checked' : ''}>&nbsp;<b>👀 Scrolling otomatis saat HP kosong</b>
+          <label>Layanan cloud phone<select data-dev="${i}" data-k="provider"><option value="vsphone" ${d.provider !== 'vmos' ? 'selected' : ''}>VSPhone</option><option value="vmos" ${d.provider === 'vmos' ? 'selected' : ''}>VMOS Cloud</option></select></label>`}
+          ${d.provider === 'instagram' ? '' : `<label class="wide chk"><input type="checkbox" data-dev="${i}" data-k="warm" ${d.warm ? 'checked' : ''}>&nbsp;<b>👀 Scrolling otomatis saat HP kosong</b>
             <span class="muted" style="font-size:11.5px">&nbsp;— cari kata kunci, tonton, like ±30%, scroll · maks ${(ap.warmCfg || {}).perDay || 4} sesi/hari (8–14 menit), jam 08–23, tidak dekat jadwal posting, berhenti kalau HP disentuh</span></label>
           ${d.warm ? `<label>Kata kunci scrolling<input type="text" data-dev="${i}" data-k="warmKw" value="${esc(d.warmKw || '')}" placeholder="roblox outfit ideas"></label>
-          <label>&nbsp;<button class="iconbtn" data-warmnow="${esc(d.pad)}">▶ Coba scrolling sekarang</button></label>` : ''}
+          <label>&nbsp;<button class="iconbtn" data-warmnow="${esc(d.pad)}">▶ Coba scrolling sekarang</button></label>` : ''}`}
         </div>
         <h4>Daftar posting harian</h4>
         <div class="slotlist">${apSlots(d).map((s, si) => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {}; return `<div class="slotrow">
@@ -829,16 +831,16 @@ function renderAuto() {
           <select data-slot="${i}" data-si="${si}" data-k="type"><option value="video" ${s.type !== 'slide' ? 'selected' : ''}>🎬 Video</option><option value="slide" ${s.type === 'slide' ? 'selected' : ''}>🖼 Foto slide</option></select>
           <span class="muted vn2">${s.type === 'slide' ? '9 foto acak (tidak berulang 3 hari) + template' : (ps.video ? esc(ps.video.name) : '⚠ video belum ada di folder')}</span>
           <button class="iconbtn" data-slotdel="${i}" data-si="${si}" title="Hapus dari otomatis">🗑</button></div>`; }).join('')}</div>
-        <div class="aprow"><button class="iconbtn" data-slotadd="${i}" data-type="video">＋ Posting video</button><button class="iconbtn" data-slotadd="${i}" data-type="slide">＋ Foto slide</button></div>
+        <div class="aprow"><button class="iconbtn" data-slotadd="${i}" data-type="video">＋ Posting video</button>${d.provider === 'instagram' ? '' : `<button class="iconbtn" data-slotadd="${i}" data-type="slide">＋ Foto slide</button>`}</div>
         <div class="devgrid">
           <label class="wide">Caption video (khusus HP ini)<textarea data-dev="${i}" data-k="capV" placeholder="Kosong = caption default">${esc(d.capV || '')}</textarea></label>
-          <label class="wide">Caption foto slide<textarea data-dev="${i}" data-k="capS">${esc(d.capS || '')}</textarea></label>
+          ${d.provider === 'instagram' ? '' : `<label class="wide">Caption foto slide<textarea data-dev="${i}" data-k="capS">${esc(d.capS || '')}</textarea></label>
           <label>Foto ke-10 (template slide)<span class="tpl">${d.template ? `<img src="${BLANK}" data-drive-id="${esc(d.template)}" data-zoom alt="template">` : '<span class="muted">belum ada</span>'}
-            <label class="iconbtn">⬆ Upload<input type="file" accept="image/*" data-tpl="${i}" hidden></label></span></label>
+            <label class="iconbtn">⬆ Upload<input type="file" accept="image/*" data-tpl="${i}" hidden></label></span></label>`}
           <div class="wide" style="text-align:right"><button class="iconbtn" data-devdel="${i}">🗑 Hapus HP ini</button></div>
         </div></div>` : ''}
     </div>`; }).join('')}
-    <div class="aprow" style="margin-top:12px"><button class="iconbtn" id="apAddDev">＋ Tambah HP</button>
+    <div class="aprow" style="margin-top:12px"><button class="iconbtn" id="apAddDev">＋ Tambah HP</button><button class="iconbtn" id="apAddIg">＋ Akun Instagram</button>
       ${apDirty ? '<span class="warnlbl" style="margin-left:auto">● ada perubahan belum disimpan</span>' : ''}<button class="btn primary" id="apSaveAll" style="${apDirty ? '' : 'margin-left:auto'}">💾 Simpan semua</button></div>
   </section>
 
@@ -902,6 +904,10 @@ async function onAutoClick(e) {
   if (e.target.closest('#apAddDev')) { const pad = (prompt('padCode HP baru (dari VSPhone atau VMOS Cloud):') || '').trim().toUpperCase();
     const vm = pad && confirm('HP ini dari VMOS Cloud?\nOK = VMOS Cloud, Batal = VSPhone');
     if (pad) { ap.devices.push({ pad, label:'HP ' + (ap.devices.length + 1), on:true, offset:ap.devices.length + 1, provider: vm ? 'vmos' : 'vsphone' }); apOpen[pad] = true; render(); toast('Isi data HP lalu klik 💾 Simpan semua', 4000); } return true; }
+  if (e.target.closest('#apAddIg')) { const nm = (prompt('Username Instagram (tanpa @):') || '').trim().replace(/^@/, '');
+    if (nm) { const pad = 'IG_' + nm.toUpperCase().replace(/[^A-Z0-9_.]/g, ''); if (ap.devices.some(x => x.pad === pad)) { toast('Akun ini sudah ada', 3000); return true; }
+      ap.devices.push({ pad, label:'IG', name:'@' + nm, on:true, offset:1, provider:'instagram', slots:[{ time:'12:00', type:'video', on:true }] });
+      apOpen[pad] = true; apDirty = true; render(); toast('Tempel token Instagram lalu klik 💾 Simpan semua', 5000); } return true; }
   const dd = e.target.closest('[data-devdel]'); if (dd) { if (confirm('Hapus HP ini dari daftar?')) { ap.devices.splice(+dd.dataset.devdel, 1); render(); } return true; }
   const hd = e.target.closest('.devhead'); if (hd && !e.target.closest('input,button,select') ) { const t = hd.querySelector('[data-devtoggle]'); if (t) { apOpen[t.dataset.devtoggle] = !apOpen[t.dataset.devtoggle]; render(); return true; } }
   const tg = e.target.closest('[data-devtoggle]'); if (tg) { apOpen[tg.dataset.devtoggle] = !apOpen[tg.dataset.devtoggle]; render(); return true; }
@@ -1217,7 +1223,7 @@ $('main').addEventListener('change', e => {
   if (e.target.id === 'apFile' && e.target.files[0]) { apUpload(e.target.files[0]); return; }
   if (e.target.dataset.tpl !== undefined && e.target.files[0]) { apTemplate(+e.target.dataset.tpl, e.target.files[0]); return; }
   const sl = e.target.closest('[data-slot]'); if (sl) { const x = apSlots(ap.devices[+sl.dataset.slot])[+sl.dataset.si]; const k = sl.dataset.k; x[k] = k === 'on' ? sl.checked : sl.value; apDirty = true; render(); return; }
-  const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = (k === 'on' || k === 'warm') ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); apDirty = true; }
+  const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = (k === 'on' || k === 'warm') ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); if (k === 'igToken') ap.devices[i].igTokenAt = Date.now(); apDirty = true; }
   if (d && d.dataset.k === 'warm') render();
   if (e.target.id === 'prOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
   if (e.target.id === 'apOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
