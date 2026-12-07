@@ -234,7 +234,7 @@ def run_job(job_id, only_pad=None, media=None):
         tok = (d.get("igToken") or "").strip()
         if not tok:
             raise RuntimeError("Token Instagram belum diisi (dashboard → akun Instagram → Token)")
-        if time.time() * 1000 - (d.get("igTokenAt") or 0) > 7 * 864e5:  # perpanjang tiap ±7 hari (berlaku 60 hari)
+        if not d.get("igId") and time.time() * 1000 - (d.get("igTokenAt") or 0) > 7 * 864e5:  # token login Terpadu tidak perlu diperpanjang  # perpanjang tiap ±7 hari (berlaku 60 hari)
             try:
                 new = instagram.refresh(tok)
                 cur = drive({"action": "vs_state"}).get("devices", [])
@@ -266,7 +266,7 @@ def run_job(job_id, only_pad=None, media=None):
                     print(f"   ambil video dari Drive: {v.get('name')}")
                     download_drive(v["id"], path)
                 update(job_id, pad, status="posting")
-                res = instagram.post_reel(tok, path, caption, dry_run=job.get("dryRun", True))
+                res = instagram.post_reel(tok, path, caption, dry_run=job.get("dryRun", True), ig_id=(devs.get(pad) or {}).get("igId") or None)
                 update(job_id, pad, status="sukses", link=None if res == "dry_run_ok" else res,
                        reason="dry run: video diproses Instagram tapi tidak dipublish" if res == "dry_run_ok" else res)
                 print(f"✓ {pad}: {res}")

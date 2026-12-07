@@ -7,7 +7,9 @@ import time
 
 import requests
 
-API = "https://graph.instagram.com/v25.0"
+API_IG = "https://graph.instagram.com/v25.0"   # token lama (login Instagram)
+API_FB = "https://graph.facebook.com/v25.0"    # token baru (login Terpadu / system user, tidak kedaluwarsa)
+API = API_IG
 UPLOAD = "https://rupload.facebook.com/ig-api-upload/v25.0"
 
 
@@ -37,18 +39,43 @@ def refresh(token):
     return j["access_token"]
 
 
-def post_reel(token, path, caption, dry_run=False, log=print):
+def account(token, ig_id=None):
+    """(host API, id akun IG, username). Coba token Instagram dulu, lalu token login Terpadu (graph.facebook.com)."""
+    if not ig_id:
+        try:
+            u = me(token)
+            return API_IG, u.get("user_id") or u.get("id"), u.get("username")
+        except IGError:
+            pass
+    if not ig_id:  # cari akun IG yang terhubung ke token
+        for path in ("me/accounts?fields=instagram_business_account{id,username}", "me?fields=instagram_business_account{id,username}"):
+            try:
+                j = _j(requests.get(f"{API_FB}/{path}", params={"access_token": token}, timeout=30))
+                rows = j.get("data") or [j]
+                for r in rows:
+                    a = r.get("instagram_business_account")
+                    if a:
+                        return API_FB, a["id"], a.get("username")
+            except IGError:
+                pass
+        raise IGError("ID akun Instagram tidak ketemu — isi 'ID akun Instagram' di dashboard")
+    u = _j(requests.get(f"{API_FB}/{ig_id}", params={"fields": "id,username", "access_token": token}, timeout=30))
+    return API_FB, u["id"], u.get("username")
+
+
+def post_reel(token, path, caption, dry_run=False, log=print, ig_id=None):
     """Upload video ke Meta (resumable), tunggu diproses, lalu publish. Kembalikan permalink (atau 'dry_run_ok')."""
-    u = me(token)
-    uid = u.get("user_id") or u.get("id")
-    log(f"   Instagram: @{u.get('username')}")
+    API, uid, uname = account(token, ig_id)
+    u = {"username": uname}
+    log(f"   Instagram: @{uname} ({'login Terpadu' if API == API_FB else 'login Instagram'})")
     c = _j(requests.post(f"{API}/{uid}/media", data={"media_type": "REELS", "upload_type": "resumable",
                                                      "caption": caption, "share_to_feed": "true", "access_token": token}, timeout=60))
     cid = c["id"]
+    upl = c.get("uri") or f"{UPLOAD}/{cid}"
     size = os.path.getsize(path)
     log(f"   upload video {size / 1e6:.1f} MB…")
     with open(path, "rb") as f:
-        r = requests.post(f"{UPLOAD}/{cid}", data=f, timeout=900,
+        r = requests.post(upl, data=f, timeout=900,
                           headers={"Authorization": f"OAuth {token}", "offset": "0", "file_size": str(size)})
     up = _j(r)
     if not up.get("success", True):

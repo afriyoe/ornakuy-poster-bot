@@ -816,7 +816,8 @@ function renderAuto() {
           <label>Region / bahasa<input type="text" data-dev="${i}" data-k="region" value="${esc(d.region || '')}" placeholder="ID / TH / EN"></label>
           <label>Folder bahan<select data-dev="${i}" data-k="offset">${offOpts(offOf(d, i))}</select></label>
           ${d.provider === 'instagram' ? `<label class="wide">Token Instagram (API resmi Meta) <span class="muted" style="font-size:11.5px">— ${d.igToken ? '✓ tersimpan, diperpanjang otomatis' : 'belum diisi'}</span>
-            <input type="password" data-dev="${i}" data-k="igToken" value="${esc(d.igToken || '')}" autocomplete="off" placeholder="tempel token dari Meta for Developers"></label>` : `
+            <input type="password" data-dev="${i}" data-k="igToken" value="${esc(d.igToken || '')}" autocomplete="off" placeholder="tempel token dari Meta for Developers"></label>
+          <label>ID akun Instagram <span class="muted" style="font-size:11.5px">(angka di samping akun saat buat token)</span><input type="text" data-dev="${i}" data-k="igId" value="${esc(d.igId || '')}" placeholder="contoh 17841400000000000"></label>` : `
           <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
           <label>Layanan cloud phone<select data-dev="${i}" data-k="provider"><option value="vsphone" ${d.provider !== 'vmos' ? 'selected' : ''}>VSPhone</option><option value="vmos" ${d.provider === 'vmos' ? 'selected' : ''}>VMOS Cloud</option></select></label>`}
           ${d.provider === 'instagram' ? '' : `<label class="wide chk"><input type="checkbox" data-dev="${i}" data-k="warm" ${d.warm ? 'checked' : ''}>&nbsp;<b>👀 Scrolling otomatis saat HP kosong</b>
