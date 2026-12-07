@@ -783,6 +783,11 @@ function renderAuto() {
   const todays = ap.jobs.filter(j => j.auto && new Date(j.created).toDateString() === today);
   const stOf = (pad, s) => { const j = todays.find(x => x.slot === s.time && (x.type || 'video') === s.type && x.items[pad]); const it = j && j.items[pad]; return it ? `<span class="st ${esc(it.status)}">${AP_ST[it.status] || esc(it.status)}</span>` : ''; };
   const planOf = pad => (ap.plan || []).find(p => p.pad === pad) || { slots:[] };
+  // Folder bahan: 0 = hari H, 1 = H-1 (kemarin), 2 = H-2, ... (nama seragam di dropdown & di baris HP)
+  const offOf = (d, i) => (d.offset === 0 || d.offset === '0') ? 0 : (Number(d.offset) || i + 1);
+  const offName = n => n === 0 ? 'Hari H' : n === 1 ? 'H-1 (kemarin)' : `H-${n} (${n} hari lalu)`;
+  const offDate = n => { const t = new Date(Date.now() - n * 864e5); return t.getDate() + ' ' + ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][t.getMonth()] + ' ' + t.getFullYear(); };
+  const offOpts = cur => Array.from({ length: Math.max(15, cur + 1) }, (_, n) => `<option value="${n}" ${n === cur ? 'selected' : ''}>${offName(n)} · ${offDate(n)}</option>`).join('');
   $('main').innerHTML = `<div class="ap">
   ${busy.map(b => `<div class="apwarn">⚠ <b>${apLbl(b.p)}</b> sedang dibuka saat jadwal ${esc(b.j.slot || '')}. Tutup dulu tampilan HP itu di VSPhone, lalu
      <button class="btn primary" data-apresume="${esc(b.j.id)}" data-pad="${esc(b.p)}">▶ Lanjutkan upload</button>
@@ -802,7 +807,7 @@ function renderAuto() {
         <input type="checkbox" class="big" data-dev="${i}" data-k="on" ${d.on ? 'checked' : ''} title="Ikut jadwal otomatis">
         <button class="devname" data-devtoggle="${esc(d.pad)}"><b>${esc(d.label || 'HP ' + (i + 1))}</b> <span class="muted">${esc(d.name || '')}</span>
           ${d.region ? `<span class="st">${esc(d.region)}</span>` : ''}${d.provider === 'vmos' ? '<span class="st">VMOS</span>' : ''} <span class="caret">${open ? '▴' : '▾'}</span></button>
-        <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(pl.folder || '')}</span>
+        <span class="muted" style="font-size:12px">${pl.found ? '📁' : '❌'} ${esc(offName(offOf(d, i)))}${pl.folder ? ' · ' + esc(pl.folder) : ''}</span>
         <button class="iconbtn detbtn" data-devtoggle="${esc(d.pad)}">${open ? '▴ Tutup' : '⚙ Atur caption & foto slide'}</button>
         <div class="chips2">${apSlots(d).slice().sort((a, b) => a.time < b.time ? -1 : 1).map(s => { const ps = (pl.slots || []).find(x => x.time === s.time && x.type === s.type) || {};
           return `<span class="slot ${s.on === false ? 'off' : ''}" title="${esc(ps.video ? ps.video.name : (s.type === 'slide' ? '9 foto acak + template' : 'video belum ada'))}">${s.type === 'slide' ? '🖼' : '🎬'} ${esc(s.time)}${s.type !== 'slide' && !ps.video ? ' ⚠' : ''} ${stOf(d.pad, s)}</span>`; }).join('')}</div>
@@ -812,7 +817,7 @@ function renderAuto() {
           <label>Label<input type="text" data-dev="${i}" data-k="label" value="${esc(d.label || '')}"></label>
           <label>@akun TikTok<input type="text" data-dev="${i}" data-k="name" value="${esc(d.name || '')}"></label>
           <label>Region / bahasa<input type="text" data-dev="${i}" data-k="region" value="${esc(d.region || '')}" placeholder="ID / TH / EN"></label>
-          <label>Bahan mundur (hari)<input type="number" data-dev="${i}" data-k="offset" value="${esc(d.offset || i + 1)}" min="0"></label>
+          <label>Folder bahan<select data-dev="${i}" data-k="offset">${offOpts(offOf(d, i))}</select></label>
           <label>padCode<input type="text" value="${esc(d.pad)}" disabled></label>
           <label>Layanan cloud phone<select data-dev="${i}" data-k="provider"><option value="vsphone" ${d.provider !== 'vmos' ? 'selected' : ''}>VSPhone</option><option value="vmos" ${d.provider === 'vmos' ? 'selected' : ''}>VMOS Cloud</option></select></label>
         </div>
