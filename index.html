@@ -878,6 +878,8 @@ function apJob(j) {
        <span class="st ${esc(it.status)}">${AP_ST[it.status] || esc(it.status || '')}</span>
        <span class="muted jr">${it.video && j.auto ? esc(it.video.name) + ' · ' : ''}${esc(it.reason || '')}</span>
        ${it.status === 'hp_dipakai' ? `<button class="btn primary" data-apresume="${esc(j.id)}" data-pad="${esc(p)}">▶ Lanjutkan</button>` : ''}
+       ${!['warm', 'promo'].includes(j.type) && (['gagal', 'dilewati'].includes(it.status) || (j.status === 'running' && !['sukses', 'gagal'].includes(it.status) && Date.now() - (it.t || j.created) > 20 * 60000))
+         ? `<button class="btn primary" data-apretry="${esc(j.id)}" data-pad="${esc(p)}" title="Ulangi posting di HP ini sekarang (diambil bot ±1 menit)">🔁 Posting ulang</button>` : ''}
        ${(it.shots || []).length ? `<div class="shots">${it.shots.map(id => `<img src="${BLANK}" data-drive-id="${esc(id)}" data-zoom alt="bukti">`).join('')}</div>` : ''}</div>`; }).join('')}</div>`;
 }
 const apB64 = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
@@ -927,6 +929,7 @@ async function onAutoClick(e) {
     apCall({ action:'vs_auto_set', auto }).then(() => { toast('✓ Jadwal tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000)); return true;
   }
   if (e.target.closest('#apRefresh')) { apLoad(); toast('Memuat…', 1000); return true; }
+  const rt = e.target.closest('[data-apretry]'); if (rt) { rt.disabled = true; apCall({ action:'vs_retry', id:rt.dataset.apretry, pad:rt.dataset.pad }).then(() => { toast('🔁 Diulang — bot mengambilnya dalam ±1 menit', 4000); apLoad(); }).catch(err => { rt.disabled = false; toast(err.message, 4000); }); return true; }
   const rs = e.target.closest('[data-apresume]'); if (rs) { rs.disabled = true; apCall({ action:'vs_resume', id:rs.dataset.apresume, pad:rs.dataset.pad }).then(() => { toast('▶ Dilanjutkan — upload berjalan'); apLoad(); }).catch(err => toast(err.message, 4000)); return true; }
   const c = e.target.closest('[data-apcancel]'); if (c) { apCall({ action:'vs_job_cancel', id:c.dataset.apcancel }).then(() => { toast('Dibatalkan'); apLoad(); }).catch(err => toast(err.message, 4000)); return true; }
   if (e.target.closest('#apGo')) {
