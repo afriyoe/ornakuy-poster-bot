@@ -207,7 +207,10 @@ def run_job(job_id, only_pad=None, media=None):
         if kind == "warm" and lock.locked():
             update(job_id, pad, status="dilewati", reason="HP sedang dipakai bot untuk tugas lain")
             return
-        with lock:
+        if not lock.acquire(timeout=40 * 60):  # tugas sebelumnya di HP ini macet → jangan ikut tertahan selamanya
+            update(job_id, pad, status="gagal", reason="HP masih dipakai tugas bot lain yang macet ≥40 menit (dicoba ulang otomatis)")
+            return
+        try:
             fresh = drive({"action": "vs_job_get", "id": job_id}).get("job") or {}
             if fresh.get("cancel"):
                 update(job_id, pad, status="gagal", reason="dibatalkan")
@@ -217,6 +220,8 @@ def run_job(job_id, only_pad=None, media=None):
             if kind == "warm":
                 return do_warm(pad, it)
             do_post(pad, it)
+        finally:
+            lock.release()
 
     def do_promo(pad):  # tarik data Promosi TikTok (akun utama) → screenshot ke Drive "VSPhone Promosi"
         try:
@@ -310,7 +315,7 @@ def run_job(job_id, only_pad=None, media=None):
             update(job_id, pad, status="gagal", reason=str(e)[:200])
 
     try:
-        threads = [threading.Thread(target=safe, args=(pad,), name=f"{job_id}:{pad}") for pad in pads]
+        threads = [threading.Thread(target=safe, args=(pad,), name=f"{job_id}:{pad}", daemon=True) for pad in pads]
         for t in threads:
             t.start()
         for t in threads:
@@ -342,8 +347,11 @@ def main():
             except Exception as e:
                 print("(cek jadwal gagal:", e, ")")
             time.sleep(60)
-        for t in active.values():  # tunggu yang masih jalan sebelum keluar
-            t.join()
+        # tunggu yang masih jalan maks 15 menit, lalu keluar: tugas yang macet ikut berhenti (thread daemon) dan
+        # Apps Script mengulangnya otomatis (job tanpa kabar ≥45 menit) → satu HP macet tidak menahan antrean selamanya
+        stop_at = time.time() + 15 * 60
+        for t in active.values():
+            t.join(max(0, stop_at - time.time()))
     elif "--due" in sys.argv:
         jobs = drive({"action": "vs_due"}).get("jobs", [])
         print("Job jatuh tempo:", [j["id"] + (":" + j["pad"] if j.get("pad") else "") for j in jobs] or "-")
