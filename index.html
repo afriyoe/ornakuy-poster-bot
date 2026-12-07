@@ -202,7 +202,7 @@
   .jl { min-width:140px; } .jr { flex:1; font-size:12px; }
   .st { font-size:11.5px; padding:3px 9px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
   .st.sukses { color:var(--ok); border-color:#245c43; } .st.gagal, .st.cancelled { color:#ff7b7b; border-color:#6b2a2a; }
-  .st.uploading, .st.posting, .st.running, .st.queued, .st.scrolling { color:var(--info); border-color:#2c3e66; }
+  .st.uploading, .st.posting, .st.running, .st.queued, .st.scrolling, .st.promosi { color:var(--info); border-color:#2c3e66; }
   .st.pending, .st.scheduled, .st.hp_dipakai, .st.menunggu { color:var(--warn); border-color:#5a4520; }
   .shots { display:flex; gap:6px; width:100%; padding-left:150px; }
   .shots img { width:50px; aspect-ratio:9/16; object-fit:cover; border-radius:6px; cursor:zoom-in; background:#222; }
@@ -760,7 +760,7 @@ async function combinedBlob(o) {
 
 // ---- Auto Post VSPhone ----
 let ap = null, apSel = null, apBusy = false, apTimer = null, apOpen = {}, apDirty = false;
-const AP_ST = { pending:'⏳ menunggu', uploading:'⬆ upload', posting:'📱 posting', sukses:'✓ sukses', gagal:'✗ gagal', hp_dipakai:'⚠ HP dipakai', scrolling:'👀 scrolling', dilewati:'⏭ dilewati',
+const AP_ST = { pending:'⏳ menunggu', uploading:'⬆ upload', posting:'📱 posting', sukses:'✓ sukses', gagal:'✗ gagal', hp_dipakai:'⚠ HP dipakai', scrolling:'👀 scrolling', dilewati:'⏭ dilewati', promosi:'📊 ambil data',
   scheduled:'🗓 terjadwal', queued:'⏳ antre', running:'▶ berjalan', done:'selesai', menunggu:'⚠ menunggu kamu', cancelled:'dibatalkan' };
 const apCall = b => drive(b);
 function apLoad() {
@@ -795,7 +795,7 @@ function renderAuto() {
 
   <section class="apbox"><div class="aphead"><h3>⏰ Jadwal otomatis harian</h3>
      <label class="switch"><input type="checkbox" id="apOn" ${A.on ? 'checked' : ''}><span>${A.on ? 'AKTIF' : 'MATI'}</span></label></div>
-    <div class="aprow" title="Setelah HP 1 selesai posting, bot menunggu waktu acak di antara 2 angka ini sebelum HP berikutnya posting">Jeda acak antar HP: <input type="number" id="apLo" value="${esc(A.delay[0])}" min="0" style="width:56px"> sampai <input type="number" id="apHi" value="${esc(A.delay[1])}" min="0" style="width:56px"> menit
+    <div class="aprow" title="Tiap HP punya bot sendiri: posting di HP 1–4 jalan bersamaan tanpa antre. Posting selalu didahulukan (scrolling otomatis di HP itu dihentikan).">⚡ Semua HP posting bersamaan, tanpa jeda antar HP<input type="hidden" id="apLo" value="0"><input type="hidden" id="apHi" value="0">
       <label><input type="checkbox" id="apSpin" ${A.spin ? 'checked' : ''}> acak urutan hashtag</label>
       <label class="${A.dryRun ? 'warnlbl' : ''}"><input type="checkbox" id="apDry" ${A.dryRun ? 'checked' : ''}> Dry run (tidak menekan Post)</label></div>
     <div class="aprow" style="align-items:flex-start"><span style="min-width:120px">Caption default<br><span class="muted" style="font-size:11.5px">dipakai HP yang captionnya kosong</span></span>
@@ -845,6 +845,15 @@ function renderAuto() {
       ${apDirty ? '<span class="warnlbl" style="margin-left:auto">● ada perubahan belum disimpan</span>' : ''}<button class="btn primary" id="apSaveAll" style="${apDirty ? '' : 'margin-left:auto'}">💾 Simpan semua</button></div>
   </section>
 
+  ${(() => { const P = ap.promo || {}, pad = P.pad || (ap.devices.find(d => /hp\s*4\b/i.test(d.label || '')) || {}).pad || '';
+    const lj = ap.jobs.find(j => j.type === 'promo'), li = lj ? (lj.items[lj.pads[0]] || {}) : null, T = ap.promoToday;
+    return `<section class="apbox"><div class="aphead"><h3>📊 Tarik data Promosi TikTok</h3>
+      <label class="switch"><input type="checkbox" id="prOn" ${P.on ? 'checked' : ''}><span>${P.on ? 'AKTIF' : 'MATI'}</span></label></div>
+    <div class="aprow">HP akun utama <select id="prPad">${ap.devices.map(d => `<option value="${esc(d.pad)}" ${d.pad === pad ? 'selected' : ''}>${esc(d.label || d.pad)}${d.name ? ' · ' + esc(d.name) : ''}</option>`).join('')}</select>
+      <button class="iconbtn" id="prNow">▶ Coba sekarang</button><button class="btn primary" id="prSave" style="margin-left:auto">💾 Simpan</button></div>
+    <div class="muted" style="font-size:12px">Tiap hari jam ${esc(P.from || '02:00')}–${esc(P.to || '05:00')} bot membuka Promosi → Riwayat pesanan di HP ini, screenshot dari atas sampai bawah, lalu menyimpannya ke Drive "VSPhone Promosi". Dashboard ORNA KUY membacanya otomatis saat tab Iklan &amp; promosi dibuka. Gagal → dicoba lagi tiap 30 menit (maks 3x).</div>
+    ${li ? `<div class="aprow" style="font-size:12.5px">Terakhir: ${apFmt(lj.created)} <span class="st ${esc(li.status)}">${AP_ST[li.status] || esc(li.status || lj.status)}</span><span class="muted">${esc(li.reason || '')}</span>${T && T.done ? '<span class="st sukses">✓ data hari ini sudah ada</span>' : ''}</div>` : ''}</section>`; })()}
+
   <details class="apbox" ${apOpen.manual ? 'open' : ''} data-devbox="manual"><summary><h3 style="display:inline">🚀 Posting manual (sekali kirim)</h3></summary>
     <div class="aprow">${apSel ? `<b>✓ ${esc(apSel.name)}</b><span class="muted">${esc(apSel.folder || '')}</span>` : '<span class="muted">Pilih video di bawah atau upload baru.</span>'}
       <label class="btn" style="margin-left:auto">⬆ Upload video baru<input type="file" accept="video/*" id="apFile" hidden></label></div>
@@ -863,7 +872,7 @@ function renderAuto() {
   </div>`;
 }
 function apJob(j) {
-  const title = j.type === 'warm' ? '👀 Scrolling otomatis' + (j.items && j.pads && j.items[j.pads[0]] && j.items[j.pads[0]].keyword ? ' · ' + esc(j.items[j.pads[0]].keyword) : '') : j.type === 'prefetch' ? '📥 Siapkan bahan harian di HP' : j.type === 'slide' ? '🖼 Foto slide' : (j.video ? esc(j.video.name) : '🎬 Video');
+  const title = j.type === 'promo' ? '📊 Tarik data Promosi TikTok' : j.type === 'warm' ? '👀 Scrolling otomatis' + (j.items && j.pads && j.items[j.pads[0]] && j.items[j.pads[0]].keyword ? ' · ' + esc(j.items[j.pads[0]].keyword) : '') : j.type === 'prefetch' ? '📥 Siapkan bahan harian di HP' : j.type === 'slide' ? '🖼 Foto slide' : (j.video ? esc(j.video.name) : '🎬 Video');
   return `<div class="job"><div class="aprow"><b>${j.auto ? '⏰ ' + esc(j.slot) + ' · ' : ''}${title}</b>
      <span class="st ${esc(j.status)}">${AP_ST[j.status] || esc(j.status)}</span>${j.dryRun ? '<span class="st">dry run</span>' : ''}
      <span class="muted" style="font-size:12px">${apFmt(j.when || j.created)}</span>
@@ -901,6 +910,11 @@ async function onAutoClick(e) {
   const wn = e.target.closest('[data-warmnow]'); if (wn) { if (apDirty) { toast('Klik 💾 Simpan semua dulu, lalu coba lagi', 4000); return true; }
     wn.disabled = true; apCall({ action:'vs_warm_now', pad: wn.dataset.warmnow }).then(() => { toast('▶ Scrolling dimulai — status muncul di 📜 Riwayat (±1 menit)', 5000); apLoad(); })
       .catch(err => { wn.disabled = false; toast('Gagal: ' + err.message, 5000); }); return true; }
+  if (e.target.closest('#prSave')) { const promo = Object.assign({}, ap.promo || {}, { on:$('prOn').checked, pad:$('prPad').value });
+    apCall({ action:'vs_auto_set', auto:{ promo } }).then(() => { toast('✓ Pengaturan Promosi tersimpan'); apLoad(); }).catch(err => toast('Gagal: ' + err.message, 4000)); return true; }
+  const pn = e.target.closest('#prNow'); if (pn) { pn.disabled = true;
+    apCall({ action:'vs_promo_now', pad:$('prPad').value }).then(() => { toast('▶ Tarik data Promosi dimulai — status muncul di sini & di 📜 Riwayat (±1 menit)', 5000); apLoad(); })
+      .catch(err => { pn.disabled = false; toast('Gagal: ' + err.message, 5000); }); return true; }
   const sd = e.target.closest('[data-slotdel]'); if (sd) { apSlots(ap.devices[+sd.dataset.slotdel]).splice(+sd.dataset.si, 1); apDirty = true; render(); return true; }
   if (e.target.closest('#apSaveAll')) {
     const auto = { on:$('apOn').checked, delay:[+$('apLo').value || 0, +$('apHi').value || 0], spin:$('apSpin').checked, dryRun:$('apDry').checked, capV:$('apCapDef').value };
@@ -1205,6 +1219,7 @@ $('main').addEventListener('change', e => {
   const sl = e.target.closest('[data-slot]'); if (sl) { const x = apSlots(ap.devices[+sl.dataset.slot])[+sl.dataset.si]; const k = sl.dataset.k; x[k] = k === 'on' ? sl.checked : sl.value; apDirty = true; render(); return; }
   const d = e.target.closest('[data-dev]'); if (d) { const i = +d.dataset.dev, k = d.dataset.k; ap.devices[i][k] = (k === 'on' || k === 'warm') ? d.checked : (k === 'offset' ? +d.value : d.value.trim()); apDirty = true; }
   if (d && d.dataset.k === 'warm') render();
+  if (e.target.id === 'prOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
   if (e.target.id === 'apOn') e.target.nextElementSibling.textContent = e.target.checked ? 'AKTIF' : 'MATI';
 });
 $('refresh').onclick = () => { toast('Memuat ulang…', 1000); loadAll(); };
