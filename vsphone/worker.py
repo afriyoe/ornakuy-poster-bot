@@ -234,6 +234,17 @@ def run_job(job_id, only_pad=None, media=None):
         tok = (d.get("igToken") or "").strip()
         if not tok:
             raise RuntimeError("Token Instagram belum diisi (dashboard → akun Instagram → Token)")
+        if not d.get("igPage"):  # token dari login Facebook → tukar sekali ke token Halaman (tidak kedaluwarsa)
+            pt = instagram.page_token(tok)
+            if pt:
+                cur = drive({"action": "vs_state"}).get("devices", [])
+                for x in cur:
+                    if x.get("pad") == pad:
+                        x["igToken"], x["igId"], x["igPage"] = pt[0], x.get("igId") or pt[1], 1
+                drive({"action": "vs_devices_set", "devices": cur})
+                d.update(igToken=pt[0], igId=d.get("igId") or pt[1], igPage=1)
+                print(f"   token Facebook {pad} ditukar ke token Halaman (permanen)")
+                return pt[0]
         if not d.get("igId") and time.time() * 1000 - (d.get("igTokenAt") or 0) > 7 * 864e5:  # token login Terpadu tidak perlu diperpanjang  # perpanjang tiap ±7 hari (berlaku 60 hari)
             try:
                 new = instagram.refresh(tok)

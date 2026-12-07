@@ -63,6 +63,21 @@ def account(token, ig_id=None):
     return API_FB, u["id"], u.get("username")
 
 
+def page_token(token):
+    """Token user Facebook (login Facebook) → token Halaman yang terhubung ke akun IG (tidak kedaluwarsa
+    kalau diambil dari token user long-lived). Kembalikan (token_halaman, ig_id) atau None."""
+    try:
+        j = _j(requests.get(f"{API_FB}/me/accounts", params={"fields": "access_token,instagram_business_account{id,username}",
+                                                             "access_token": token}, timeout=30))
+    except IGError:
+        return None
+    for r in j.get("data") or []:
+        a = r.get("instagram_business_account")
+        if a and r.get("access_token"):
+            return r["access_token"], a["id"]
+    return None
+
+
 def post_reel(token, path, caption, dry_run=False, log=print, ig_id=None):
     """Upload video ke Meta (resumable), tunggu diproses, lalu publish. Kembalikan permalink (atau 'dry_run_ok')."""
     API, uid, uname = account(token, ig_id)
