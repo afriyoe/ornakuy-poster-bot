@@ -1,7 +1,7 @@
 name: VSPhone - penjadwal
 
 # Cron GitHub di repo ini sering tidak jalan, jadi penjadwal ini jalan terus (±5,5 jam),
-# cek jadwal tiap 3 menit, lalu memicu dirinya sendiri lagi sebelum selesai.
+# cek jadwal tiap 1 menit (tiap job/HP jalan bersamaan di thread sendiri), lalu memicu dirinya sendiri lagi sebelum selesai.
 on:
   workflow_dispatch:
   schedule:
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests
-      - name: Cek jadwal tiap 3 menit
+      - name: Cek jadwal tiap 1 menit (semua HP bersamaan)
         env:
           VSPHONE_AK: ${{ secrets.VSPHONE_AK }}
           VSPHONE_SK: ${{ secrets.VSPHONE_SK }}
@@ -42,8 +42,8 @@ jobs:
           end=$(( $(date +%s) + 320*60 ))
           while [ $(date +%s) -lt $end ]; do
             git fetch -q --depth 1 origin main && git reset -q --hard origin/main || true   # selalu pakai kode terbaru
-            python -u vsphone/worker.py --due || echo "(cek gagal, coba lagi nanti)"
-            sleep 180
+            python -u vsphone/worker.py --loop 30 || echo "(worker berhenti, mulai lagi)"   # 30 menit lalu ambil kode terbaru
+            sleep 5
           done
       - name: Hidupkan penjadwal berikutnya
         if: always()
