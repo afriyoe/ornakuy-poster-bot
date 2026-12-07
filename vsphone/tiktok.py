@@ -185,18 +185,25 @@ class TikTokPoster:
         small = img.resize((max(1, W // 4), max(1, H // 4)))
         w, h = small.size
         px = small.load()
-        xs, ys = [], []
+        red = lambda c: c[0] > 200 and c[1] < 110 and c[2] < 150 and c[0] - c[1] > 120
+        rows = []  # baris yang punya potongan merah RAPAT selebar ≥25% layar (tombol), bukan bintik merah gambar/iklan
         for y in range(int(h * y_from), h):
+            best, run, start, bs = 0, 0, 0, 0
             for x in range(w):
-                r, g, b = px[x, y]
-                if r > 200 and g < 110 and b < 150 and r - g > 120:
-                    xs.append(x)
-                    ys.append(y)
-        if len(xs) < 25:
+                if red(px[x, y]):
+                    if run == 0:
+                        start = x
+                    run += 1
+                    if run > best:
+                        best, bs = run, start
+                else:
+                    run = 0
+            if best >= w * 0.25:
+                rows.append((y, bs, bs + best))
+        if len(rows) < max(3, h * 0.025):
             return None
-        xs.sort()
-        ys.sort()
-        cx, cy = xs[len(xs) // 2] / w * self.w, ys[len(ys) // 2] / h * self.h
+        mid = rows[len(rows) // 2]
+        cx, cy = (mid[1] + mid[2]) / 2 / w * self.w, (rows[0][0] + rows[-1][0]) / 2 / h * self.h
         self.log(f"   tombol merah terlihat di ({int(cx)},{int(cy)})")
         return cx, cy
 
@@ -223,6 +230,12 @@ class TikTokPoster:
         return None
 
     def dismiss_popups(self, nodes, avoid=()):
+        if re.search(r"unposted|keep editing|lanjutkan mengedit|belum diposting|draf.*sebelumnya", self.page_text(nodes), re.I):
+            c = self.find(nodes, ["Cancel", "Batal", "Batalkan", "Discard", "Buang"], exact=True)
+            if c:  # draf dari percobaan sebelumnya menutupi layar → buang, mulai dari bahan baru
+                self.log(f"   dialog draf lama → {c.label()}")
+                self.tap_node(c)
+                return True
         perm = next((x for x in nodes if "permission_allow" in x.rid and "deny" not in x.rid), None)
         if perm:  # dialog izin Android (bahasa apa pun)
             self.log(f"   izin → {perm.label()}")
@@ -410,6 +423,11 @@ class TikTokPoster:
                 self.log("   masuk editor lewat Bagikan ✓")
                 self.shot("editor")
                 return
+            if len(nodes) < 6 and self.red_button(0.85):  # editor foto terbuka tapi tidak terbaca (bukti HP 4)
+                self.log("   editor terbuka (tombol Next merah terlihat di screenshot) ✓")
+                self.shot("editor")
+                self.editor_blind = True
+                return
             self.log("   Bagikan tidak langsung ke editor, pakai jalur tombol +")
             self.save_dump(nodes, "setelah_share")
             self.shot("setelah_share")
@@ -426,8 +444,12 @@ class TikTokPoster:
             self.log("   tombol + tidak terbaca, tap tengah bawah layar")
             self.tap(self.w / 2, self.h - self.h * 0.035)
         time.sleep(3)
-        self.wait_and_tap(T_UPLOAD, "unggah")
-        time.sleep(3)
+        try:
+            self.wait_and_tap(T_UPLOAD, "unggah", timeout=20)
+        except StepError:
+            self.log("   tombol Upload tidak terbaca, tap ikon galeri kanan bawah (layar kamera)")
+            self.tap(self.w * 0.82, self.h * 0.835)
+        time.sleep(4)
         nodes = self.dump()
         if multi:  # tab Foto supaya hanya foto yang tampil
             tab = self.find(nodes, ["Foto", "Photos", "Gambar", "Photo"], exact=True)
