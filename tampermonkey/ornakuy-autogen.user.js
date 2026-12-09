@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ORNA KUY - Auto Generate Poster (ChatGPT)
 // @namespace    ornakuy
-// @version      1.1.2
-// @description  Ambil pesanan baru dari Discord (dashboard Poster Bot), kirim ke ChatGPT dengan prompt poster, lalu upload hasilnya ke Drive "Hasil generate". Jalan selama tab chatgpt.com terbuka.
+// @version      1.2.0
+// @description  Ambil pesanan baru dari Discord (dashboard Poster Bot), kirim ke ChatGPT dengan prompt poster, lalu upload hasilnya ke Drive "Hasil generate". HANYA jalan di tab khusus chatgpt.com/?poster.
 // @match        https://chatgpt.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -22,6 +22,9 @@
   // tab khusus Studio Cerita (chatgpt.com/?cerita) dikerjakan skrip Studio Cerita, poster tidak ikut jalan di sana
   if (/[?&]cerita\b/.test(location.search)) sessionStorage.setItem('orna_tab', 'cerita');
   if (sessionStorage.getItem('orna_tab') === 'cerita') return;
+  // poster HANYA jalan di tab khusus: buka chatgpt.com/?poster sekali, lalu penanda bertahan di tab itu
+  if (/[?&]poster\b/.test(location.search)) sessionStorage.setItem('orna_tab', 'poster');
+  if (sessionStorage.getItem('orna_tab') !== 'poster') return;   // tab ChatGPT biasa: panel tidak muncul
   const REPO = 'afriyoe/ornakuy-poster-bot';
   const RAW = `https://raw.githubusercontent.com/${REPO}/main/`;
   const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwBTolhfh_Zy_0z18PlTCcerLysce9VdicIko3vYT4uTkW02R5yxymcFP5CH50WaIMfqg/exec';
@@ -210,7 +213,8 @@ SPECIAL RULES:
       const o = q[0];
       log(`${q.length} pesanan menunggu. Mulai ${o.code}…`);
       setSt({ phase: 'start', order: o, code: o.code, t: Date.now() });
-      const target = S.get('chatUrl', '') || 'https://chatgpt.com/';
+      let target = S.get('chatUrl', '') || 'https://chatgpt.com/';
+      if (!/[?&]poster\b/.test(target)) target += (target.includes('?') ? '&' : '?') + 'poster';  // penanda ikut terbawa ke chat baru
       location.href = target;                   // chat baru untuk tiap pesanan
     } catch (e) { log('⚠ ' + e.message); }
     finally { tick.busy = false; }
