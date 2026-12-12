@@ -837,9 +837,12 @@ class TikTokPoster:
             self.log("6. Posting…")
             self.tap_node(btn)
             time.sleep(15)
-            self.dismiss_popups(self.dump())
-            self.shot("setelah_posting")
-            posted = True
+            posted = True   # tombol Post sudah ditekan = postingan final; jangan pernah diulang lagi
+            try:
+                self.dismiss_popups(self.dump())
+                self.shot("setelah_posting")
+            except Exception as e:
+                self.log(f"   (konfirmasi setelah posting gagal, diabaikan: {e})")
             return "posted"
         finally:
             # dry run → video disimpan untuk tes cepat berikutnya; posting → TikTok masih upload di latar
