@@ -85,9 +85,9 @@ function vsPlan_(groups) {
   });
 }
 
-/** 9 foto acak dari folder Foto Avatar, tidak dipakai HP ini dalam 3 hari terakhir. */
+/** 9 foto acak dari folder Foto Avatar, tidak dipakai HP ini dalam 7 hari terakhir. */
 function vsPickPhotos_(pad, n) {
-  const hist = vsJ_('vs_sh_' + pad, []).filter(function (h) { return Date.now() - h.t < 3 * 864e5; });
+  const hist = vsJ_('vs_sh_' + pad, []).filter(function (h) { return Date.now() - h.t < 7 * 864e5; });
   const used = {}; hist.forEach(function (h) { used[h.id] = 1; });
   const pool = listDone_().files.filter(function (f) { return !used[f.id]; });
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
@@ -118,7 +118,7 @@ function vsAutoJobs_() {
         const photos = vsJ_(preKey, null) || vsPickPhotos_(p.pad, 9);
         vsProps_().deleteProperty(preKey);
         const it = { status: 'pending', photos: photos, template: d.template || '', caption: d.capS || auto.capS || '' };
-        if (photos.length < 9) { it.status = 'gagal'; it.reason = 'Foto kurang (' + photos.length + '/9) setelah aturan 3 hari'; }
+        if (photos.length < 9) { it.status = 'gagal'; it.reason = 'Foto kurang (' + photos.length + '/9) setelah aturan 7 hari'; }
         const items = {}; items[p.pad] = it;
         const job = { id: vsNewId_(), created: Date.now(), when: Date.now(), type: 'slide', auto: true, slot: s.time, pads: [p.pad], items: items,
           dryRun: !!auto.dryRun, delay: [0, 0], spin: !!auto.spin, status: 'queued', caption: '' };
