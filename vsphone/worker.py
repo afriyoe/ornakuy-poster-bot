@@ -42,10 +42,14 @@ def update(job_id, pad=None, **kw):
         body["pad"], body["item"] = pad, kw
     else:
         body.update(kw)
-    try:
-        return drive(body).get("job")
-    except Exception as e:
-        print("   (gagal kirim status:", e, ")")
+    for attempt in range(4):  # status penting (mis. sukses) harus benar-benar tersimpan, jangan sampai job diulang
+        try:
+            return drive(body).get("job")
+        except Exception as e:
+            if attempt == 3:
+                print("   (gagal kirim status setelah 4x:", e, ")")
+            else:
+                time.sleep(5 * (attempt + 1))
 
 
 def send_shots(job_id, pad, files):
@@ -216,6 +220,9 @@ def run_job(job_id, only_pad=None, media=None):
             return
         try:
             fresh = drive({"action": "vs_job_get", "id": job_id}).get("job") or {}
+            fit = (fresh.get("items") or {}).get(pad) or {}
+            if fit.get("status") == "sukses" or (fit.get("status") == "gagal" and not only_pad):
+                return  # sudah diposting run lain (status baru tersimpan setelah lock didapat) → jangan dobel
             if fresh.get("cancel"):
                 update(job_id, pad, status="gagal", reason="dibatalkan")
                 return
